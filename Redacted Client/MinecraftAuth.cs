@@ -55,6 +55,18 @@ internal sealed class MinecraftSession(string name, Guid id, string token, DateT
 
 internal sealed class MinecraftAuth
 {
+    private const string DefaultClientId = "1990cb9a-0d6b-4eaa-b60b-e322d10bcf7c";
+    internal static string ClientId
+    {
+        get
+        {
+            string? configured = Environment.GetEnvironmentVariable("REDACTED_CLIENT_ID");
+            if (string.IsNullOrWhiteSpace(configured)) return DefaultClientId;
+            if (Guid.TryParse(configured, out var id) && id != Guid.Empty) return id.ToString();
+            throw new LoginException("Invalid REDACTED_CLIENT_ID. Remove the override or set a valid Microsoft application ID.");
+        }
+    }
+
     private static readonly HttpClient Http = new(new HttpClientHandler { AllowAutoRedirect = false })
     {
         Timeout = TimeSpan.FromSeconds(30)
@@ -66,11 +78,7 @@ internal sealed class MinecraftAuth
 
     public async Task SignInAsync(CancellationToken ct)
     {
-        if (!Guid.TryParse(Environment.GetEnvironmentVariable("REDACTED_CLIENT_ID"), out var id)
-            || id == Guid.Empty)
-            throw new LoginException("Microsoft login needs an app ID. Set REDACTED_CLIENT_ID to the public application ID and restart Redacted Client.");
-
-        _app = PublicClientApplicationBuilder.Create(id.ToString())
+        _app = PublicClientApplicationBuilder.Create(ClientId)
             .WithAuthority(AzureCloudInstance.AzurePublic, AadAuthorityAudience.PersonalMicrosoftAccount)
             .WithRedirectUri("http://localhost")
             .Build();

@@ -269,7 +269,7 @@ public partial class MainWindow
             var options = new MLaunchOption
             {
                 Session = player,
-                ClientId = Environment.GetEnvironmentVariable("REDACTED_CLIENT_ID"),
+                ClientId = _tester ? null : MinecraftAuth.ClientId,
                 GameLauncherName = "Redacted Client"
             };
             if (java != null) options.JavaPath = java;

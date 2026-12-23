@@ -3,12 +3,19 @@ using System.Text.Json;
 using Redacted_Client;
 
 Environment.SetEnvironmentVariable("REDACTED_CLIENT_ID", null);
+if (MinecraftAuth.ClientId != "1990cb9a-0d6b-4eaa-b60b-e322d10bcf7c")
+    throw new Exception("Incorrect default client ID");
+var customId = Guid.NewGuid().ToString();
+Environment.SetEnvironmentVariable("REDACTED_CLIENT_ID", customId);
+if (MinecraftAuth.ClientId != customId) throw new Exception("Client ID override ignored");
+Environment.SetEnvironmentVariable("REDACTED_CLIENT_ID", "invalid");
 try
 {
-    await new MinecraftAuth().SignInAsync(default);
-    throw new Exception("Missing registration accepted");
+    _ = MinecraftAuth.ClientId;
+    throw new Exception("Invalid registration accepted");
 }
 catch (LoginException e) when (e.Message.Contains("REDACTED_CLIENT_ID")) { }
+finally { Environment.SetEnvironmentVariable("REDACTED_CLIENT_ID", null); }
 
 foreach (var failure in new[] { "", "Xbox profile", "license", "Java Edition profile", "approval" })
 {
@@ -22,7 +29,7 @@ foreach (var failure in new[] { "", "Xbox profile", "license", "Java Edition pro
     }
     catch (LoginException e) when (failure != "" && e.Message.Contains(failure)) { }
 }
-Console.WriteLine("All six offline authentication checks passed.");
+Console.WriteLine("Client ID configuration and offline authentication checks passed.");
 
 var folder = Directory.CreateTempSubdirectory("RedactedFriendCheck-");
 try

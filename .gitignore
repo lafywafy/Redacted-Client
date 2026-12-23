@@ -1,0 +1,61 @@
+# .NET build outputs
+[Bb]in/
+[Oo]bj/
+[Dd]ebug/
+[Rr]elease/
+publish/
+artifacts/
+
+# Visual Studio, VS Code and Rider
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.DotSettings.user
+
+# Avalonia
+.avalonia-build-tasks/
+
+# NuGet
+*.nupkg
+*.snupkg
+
+# Authentication and secrets
+.env
+.env.*
+!.env.example
+secrets.json
+tokens.json
+accounts.json
+*.pfx
+*.p12
+*.key
+
+# Minecraft runtime and downloaded files
+.minecraft/
+runtime/
+natives/
+libraries/
+versions/
+mods/
+saves/
+crash-reports/
+
+# Logs and temporary files
+logs/
+*.log
+*.tmp
+*.bak
+*.cache
+
+# Test results
+TestResults/
+coverage/
+
+# Operating system files
+.DS_Store
+Thumbs.db
+Desktop.ini

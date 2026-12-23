@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Redacted Client/SkinTexture.cs" Link="SkinTexture.cs" />
+    <EmbeddedResource Include="../Redacted Client/Assets/fallback.png" LogicalName="fallback.png" />
+    <PackageReference Include="SkiaSharp" Version="3.119.4"/>
+    <Compile Include="../Redacted Client/JavaServer.cs" Link="JavaServer.cs" />
+    <Compile Include="../Redacted Client/ServerStore.cs" Link="ServerStore.cs" />
+    <Compile Include="../Redacted Client/LocalFriends.cs" Link="LocalFriends.cs" />
+    <Compile Include="../Redacted Client/PlayerModel.cs" Link="PlayerModel.cs" />
+    <Compile Include="../Redacted Client/MinecraftAuth.cs" Link="MinecraftAuth.cs" />
+    <PackageReference Include="Microsoft.Identity.Client" Version="4.94.0" />
+  </ItemGroup>
+</Project>

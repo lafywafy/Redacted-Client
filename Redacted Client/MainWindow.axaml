@@ -43,7 +43,7 @@
                     <PathIcon Width="19" Height="19"
                               Data="M10 1H14L14.6 3.6L16.1 4.2L18.4 2.8L21.2 5.6L19.8 7.9L20.4 9.4L23 10V14L20.4 14.6L19.8 16.1L21.2 18.4L18.4 21.2L16.1 19.8L14.6 20.4L14 23H10L9.4 20.4L7.9 19.8L5.6 21.2L2.8 18.4L4.2 16.1L3.6 14.6L1 14V10L3.6 9.4L4.2 7.9L2.8 5.6L5.6 2.8L7.9 4.2L9.4 3.6Z M12 8A4 4 0 1 0 12 16A4 4 0 1 0 12 8Z"/>
                 </Button>
-                <Viewbox Grid.Column="1" StretchDirection="DownOnly" HorizontalAlignment="Center">
+                <Viewbox Grid.Column="1" Margin="-32,0,32,0" StretchDirection="DownOnly" HorizontalAlignment="Center">
                     <StackPanel Orientation="Horizontal" Spacing="4">
                         <StackPanel.Styles>
                             <Style Selector="Button">
@@ -125,7 +125,10 @@
                 </Grid>
             </Grid>
         </Border>
-        <Grid Grid.Row="1" Grid.Column="1" Margin="12" RowDefinitions="*,Auto" KeyDown="OnVersionKey" IsVisible="{Binding !#DetailPage.IsVisible}">
+        <!-- Balance the server panel without narrowing the launch controls. -->
+        <Grid Grid.Row="1" Grid.Column="1" Margin="-20,12,44,12" MaxHeight="540"
+              VerticalAlignment="Center" RowDefinitions="*,Auto" KeyDown="OnVersionKey"
+              IsVisible="{Binding !#DetailPage.IsVisible}">
             <Viewbox StretchDirection="DownOnly" VerticalAlignment="Bottom">
                 <StackPanel Width="260">
                     <local:PlayerNameTag x:Name="PlayerName" Height="36"/>
@@ -279,7 +282,7 @@
                 <local:WardrobeView x:Name="Wardrobe" IsVisible="False"/>
             </Grid>
         </Border>
-        <Grid Grid.Row="1" Grid.Column="1" VerticalAlignment="Top">
+        <Grid Grid.Row="1" Grid.Column="1" Margin="-32,0,32,0" VerticalAlignment="Top">
         <Border Margin="12" Padding="14"
                 VerticalAlignment="Top" CornerRadius="6" Background="#EE201719"
                 x:Name="LoginNotice" IsVisible="False">

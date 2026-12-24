@@ -166,7 +166,9 @@ foreach (int width in new[] { 800, 1280, 1000 })
     var last = Find<Button>("ShopTab");
     double left = first.TranslatePoint(default, window)!.Value.X;
     double right = last.TranslatePoint(new Point(last.Bounds.Width, 0), window)!.Value.X;
-    if (Math.Abs((left + right) / 2 - window.ClientSize.Width / 2) > 1 ||
+    var playButton = Find<Button>("PlayButton");
+    double playX = playButton.TranslatePoint(new Rect(playButton.Bounds.Size).Center, window)!.Value.X;
+    if (Math.Abs((left + right) / 2 - playX) > 1 ||
         right >= Find<Button>("LoginButton").TranslatePoint(default, window)!.Value.X)
         throw new Exception($"Navigation alignment failed at {width}.");
 }

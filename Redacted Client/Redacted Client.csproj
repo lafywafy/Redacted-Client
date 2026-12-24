@@ -9,7 +9,8 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="LauncherChecks" />
-    <AvaloniaResource Include="Assets\**" Exclude="Assets\fallback.png;Assets\diamond-sword.png" />
+    <AvaloniaResource Include="Assets\**" Exclude="Assets\fallback.png;Assets\diamond-sword.png;Assets\dusk-pines.png" />
+    <EmbeddedResource Include="Assets\dusk-pines.png" LogicalName="dusk-pines.png" />
     <EmbeddedResource Include="Assets\diamond-sword.png" LogicalName="diamond-sword.png" />
     <EmbeddedResource Include="Assets\fallback.png" LogicalName="fallback.png" />
   </ItemGroup>

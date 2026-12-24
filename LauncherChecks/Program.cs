@@ -100,17 +100,35 @@ var window = new MainWindow(skinRoot.FullName) { Width = 1000, Height = 600 };
 window.Show();
 Dispatcher.UIThread.RunJobs();
 window.UpdateLayout();
-var lava = window.GetVisualDescendants().OfType<LavaBubbles>().Single();
-if (lava.IsHitTestVisible) throw new Exception("Background intercepts input.");
-byte[] CaptureBubbles()
+var forest = window.GetVisualDescendants().OfType<DuskForest>().Single();
+if (forest.IsHitTestVisible) throw new Exception("Background intercepts input.");
+byte[] CaptureForest()
 {
     using var image = new RenderTargetBitmap(new PixelSize(1000, 544));
-    image.Render(lava);
+    image.Render(forest);
     using var bytes = new MemoryStream();
     image.Save(bytes, new PngBitmapEncoderOptions());
     return bytes.ToArray();
 }
-var initialBubbles = CaptureBubbles();
+var initialForest = CaptureForest();
+bool BlueSky()
+{
+    using var sky = SkiaSharp.SKBitmap.Decode(CaptureForest());
+    int balance = 0;
+    for (int x = 770; x < 830; x++)
+    {
+        var pixel = sky.GetPixel(x, 12);
+        balance += pixel.Blue - pixel.Red;
+    }
+    return balance > 0;
+}
+using (var scene = SkiaSharp.SKBitmap.Decode(initialForest))
+{
+    var moon = scene.GetPixel(712, 91);
+    var trees = scene.GetPixel(712, 380);
+    if (moon.Red < 220 || moon.Blue < 200 || trees.Red >= moon.Red - 50)
+        throw new Exception("Expected a bright square moon above the forest.");
+}
 T Find<T>(string name) where T : Control => window.FindControl<T>(name)!;
 void ClickButton(string name)
 {
@@ -330,6 +348,8 @@ if (GameGpuPreference.WithGpu("Other=1;GpuPreference=1;", true) != "Other=1;GpuP
 if (!ram.IsEffectivelyVisible || ram.Value != 2 || trayToggle.IsChecked != false ||
     Find<ToggleSwitch>("StartupSetting").IsChecked != false || window.CloseToTray)
     throw new Exception("Incorrect settings defaults.");
+if (initialForest.SequenceEqual(CaptureForest())) throw new Exception("Forest particles did not move.");
+Console.WriteLine("Forest rendering, motion and input transparency passed.");
 PreviewPage("settings");
 var colors = Find<StackPanel>("AccentChoices");
 if (colors.Children.Count != 8 || colors.GetVisualAncestors().OfType<ScrollViewer>().Any())
@@ -338,7 +358,7 @@ var accentBrush = (Avalonia.Media.ISolidColorBrush)Find<Border>("HomeBar").Backg
 var originalAccent = accentBrush.Color;
 Activate(colors.Children[5]);
 var chosenAccent = accentBrush.Color;
-if (chosenAccent == originalAccent) throw new Exception("Missing live accent preview.");
+if (chosenAccent == originalAccent || !BlueSky()) throw new Exception("Missing live accent preview.");
 var advanced = Find<Expander>("AdvancedSettings");
 advanced.IsExpanded = true;
 window.UpdateLayout();
@@ -375,12 +395,25 @@ if (!advanced.IsExpanded) throw new Exception("Advanced shortcut did not expand 
 ClickButton("DiscardSettingsButton");
 ClickButton("RamShortcut");
 Activate(colors.Children[0]);
+using (var redSky = SkiaSharp.SKBitmap.Decode(CaptureForest()))
+{
+    foreach (int start in new[] { 220, 770 })
+    {
+        int redness = 0;
+        for (int x = start; x < start + 60; x++)
+        {
+            var pixel = redSky.GetPixel(x, 12);
+            redness += pixel.Red - Math.Max(pixel.Green, pixel.Blue);
+        }
+        if (redness < 60 * 35) throw new Exception("Red preset should tint both horizons red.");
+    }
+}
 ram.Value = 1;
 trayToggle.IsChecked = false;
 gpu.IsChecked = true;
 ClickButton("DiscardSettingsButton");
 ClickButton("SettingsButton");
-if (accentBrush.Color != chosenAccent || ram.Value != 1.5 || trayToggle.IsChecked != true || gpu.IsChecked != false)
+if (!BlueSky() || accentBrush.Color != chosenAccent || ram.Value != 1.5 || trayToggle.IsChecked != true || gpu.IsChecked != false)
     throw new Exception("Cancel changed saved preferences.");
 ClickButton("DiscardSettingsButton");
 var savedOptions = new CmlLib.Core.ProcessBuilder.MLaunchOption();
@@ -391,8 +424,6 @@ if (preferences.PreferDiscreteGpu) throw new Exception("GPU opt-out did not pers
 preferences.Apply(savedOptions);
 if (savedOptions.MaximumRamMb != 1536 || savedOptions.ExtraGameArguments.Single().Values.Last() != "1280")
     throw new Exception("Saved launch options were not applied.");
-if (initialBubbles.SequenceEqual(CaptureBubbles())) throw new Exception("Bubbles did not move.");
-Console.WriteLine("Background motion and input transparency passed.");
 if (args.Contains("--preview"))
 {
     using var preview = new RenderTargetBitmap(new PixelSize(1000, 600));

@@ -71,12 +71,12 @@ public partial class MainWindow
         for (int i = 0; i < Presets.Length; i++)
             ((Button)AccentChoices.Children[i]).BorderBrush = i == index ? Brushes.White : Brushes.Transparent;
         Accent.Apply(Color.Parse(Presets[index].Hex));
+        Background = ForestBackdrop.ApplyPalette(_accentDraft);
         Resources["AccentMain"] = Accent.BrushFor("#FF353D");
         Resources["AccentButton"] = Accent.BrushFor("#B51B20");
         Resources["AccentSave"] = Accent.BrushFor("#CE1D28");
         Resources["AccentText"] = Accent.BrushFor("#FF777D");
         foreach (string hex in new[] { "9CFF5648", "62FF271C", "26FF1008", "00FF1008", "66B52323", "00B52323" })
             Resources["Glow" + hex] = Accent.Tint(Color.Parse("#" + hex));
-        LavaBubbles.UpdateAccent();
     }
 }

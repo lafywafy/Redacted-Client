@@ -6,7 +6,6 @@
         mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
         x:Class="Redacted_Client.MainWindow"
         Icon="/Assets/redactedclienticon-v2.png"
-        Background="Black"
         WindowDecorations="BorderOnly"
         RequestedThemeVariant="Dark"
         Title="Redacted Client">
@@ -18,11 +17,11 @@
             <ColumnDefinition Width="3*"/>
             <ColumnDefinition Width="*" MaxWidth="240"/>
         </Grid.ColumnDefinitions>
-        <local:LavaBubbles Grid.Row="1" Grid.ColumnSpan="3" IsHitTestVisible="False"
-                           ClipToBounds="True"/>
+        <local:DuskForest x:Name="ForestBackdrop" Grid.Row="1" Grid.ColumnSpan="3" IsHitTestVisible="False"
+                          ClipToBounds="True"/>
         <Ellipse x:Name="PointerGlow" Width="360" Height="360"
                  Grid.RowSpan="2" Grid.ColumnSpan="3" HorizontalAlignment="Left" VerticalAlignment="Top"
-                 IsVisible="False" IsHitTestVisible="False">
+                 IsVisible="False" IsHitTestVisible="False" Opacity="0.22">
             <Ellipse.Fill>
                 <RadialGradientBrush>
                     <GradientStop Offset="0" Color="{DynamicResource Glow9CFF5648}"/>
@@ -124,7 +123,7 @@
             </Grid>
         </Border>
         <Border x:Name="LeftSidebar" Grid.Row="1" Margin="16,16,0,16"
-                Background="#E517171A" BorderBrush="#343438" BorderThickness="1"
+                Background="#CE080F11" BorderBrush="#343438" BorderThickness="1"
                 Padding="10,14,10,8" IsVisible="{Binding !#DetailPage.IsVisible}">
             <Grid RowDefinitions="*,Auto">
                 <Grid.Styles>
@@ -244,7 +243,7 @@
         </Grid>
         <Grid x:Name="RightSidebar" Grid.Row="1" Grid.Column="2" RowDefinitions="*,*" RowSpacing="16"
               Margin="0,16,16,16" IsVisible="{Binding !#DetailPage.IsVisible}">
-            <Border x:Name="ServerPanel" Background="#E517171A" Padding="12,14"
+            <Border x:Name="ServerPanel" Background="#CE080F11" Padding="12,14"
                     BorderBrush="#343438" BorderThickness="1">
                 <Grid RowDefinitions="Auto,Auto,*">
                     <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4">
@@ -278,7 +277,7 @@
                     </ScrollViewer>
                 </Grid>
             </Border>
-            <Border Grid.Row="1" Background="#E517171A" BorderBrush="#343438" BorderThickness="1" Padding="12">
+            <Border Grid.Row="1" Background="#CE080F11" BorderBrush="#343438" BorderThickness="1" Padding="12">
                 <Grid RowDefinitions="Auto,*,Auto" RowSpacing="8">
                     <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
                         <TextBlock Text="News &amp; Updates" FontSize="16" FontWeight="SemiBold"/>

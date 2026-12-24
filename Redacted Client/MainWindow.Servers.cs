@@ -215,7 +215,7 @@ public partial class MainWindow
             TextTrimming = TextTrimming.CharacterEllipsis };
         private readonly TextBlock _title = new() { FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
         private readonly Image _icon = new();
-        private readonly TextBlock _fallback = new() { Text = "◆", Foreground = Brush.Parse("#FF4149"),
+        private readonly TextBlock _fallback = new() { Text = "◆", Foreground = Accent.BrushFor("#FF4149"),
             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         private readonly JavaServer _server;
         private readonly Grid _target;

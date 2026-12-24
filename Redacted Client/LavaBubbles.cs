@@ -34,7 +34,19 @@ public sealed class LavaBubbles : Control
             new GradientStop(Color.Parse("#B7FF2B05"), 1)
         }
     };
-    private static readonly IBrush Highlight = Brush.Parse("#FFFFA24B");
+    private static readonly IBrush Highlight = Accent.BrushFor("#FFFFA24B");
+
+    internal static void UpdateAccent()
+    {
+        SetColors(Halo, ["#68FF2600", "#29FF1600", "#00FF1000"]);
+        SetColors(Lava, ["#8B320400", "#C0981003", "#FFFA430E", "#B7FF2B05"]);
+
+        static void SetColors(RadialGradientBrush brush, string[] colors)
+        {
+            for (int i = 0; i < colors.Length; i++)
+                brush.GradientStops[i].Color = Accent.Tint(Color.Parse(colors[i]));
+        }
+    }
 
     public LavaBubbles()
     {

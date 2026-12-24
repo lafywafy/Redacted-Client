@@ -1,4 +1,4 @@
-<Window xmlns="https://github.com/avaloniaui"
+﻿<Window xmlns="https://github.com/avaloniaui"
         xmlns:local="using:Redacted_Client"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
@@ -25,10 +25,10 @@
                  IsVisible="False" IsHitTestVisible="False">
             <Ellipse.Fill>
                 <RadialGradientBrush>
-                    <GradientStop Offset="0" Color="#9CFF5648"/>
-                    <GradientStop Offset="0.22" Color="#62FF271C"/>
-                    <GradientStop Offset="0.55" Color="#26FF1008"/>
-                    <GradientStop Offset="1" Color="#00FF1008"/>
+                    <GradientStop Offset="0" Color="{DynamicResource Glow9CFF5648}"/>
+                    <GradientStop Offset="0.22" Color="{DynamicResource Glow62FF271C}"/>
+                    <GradientStop Offset="0.55" Color="{DynamicResource Glow26FF1008}"/>
+                    <GradientStop Offset="1" Color="{DynamicResource Glow00FF1008}"/>
                 </RadialGradientBrush>
             </Ellipse.Fill>
         </Ellipse>
@@ -38,12 +38,12 @@
                 <Button x:Name="SettingsButton" Click="OpenSettings" Width="36" Height="34" Margin="10,0,0,0"
                         HorizontalAlignment="Left" VerticalAlignment="Center" Padding="0"
                         HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
-                        Background="Transparent" Foreground="#DFDFE4" BorderThickness="0" CornerRadius="5"
+                        Background="Transparent" Foreground="#DFDFE4" BorderThickness="0"
                         ToolTip.Tip="Settings" AutomationProperties.Name="Settings">
                     <PathIcon Width="19" Height="19"
                               Data="M10 1H14L14.6 3.6L16.1 4.2L18.4 2.8L21.2 5.6L19.8 7.9L20.4 9.4L23 10V14L20.4 14.6L19.8 16.1L21.2 18.4L18.4 21.2L16.1 19.8L14.6 20.4L14 23H10L9.4 20.4L7.9 19.8L5.6 21.2L2.8 18.4L4.2 16.1L3.6 14.6L1 14V10L3.6 9.4L4.2 7.9L2.8 5.6L5.6 2.8L7.9 4.2L9.4 3.6Z M12 8A4 4 0 1 0 12 16A4 4 0 1 0 12 8Z"/>
                 </Button>
-                <Viewbox Grid.Column="1" Margin="-32,0,32,0" StretchDirection="DownOnly" HorizontalAlignment="Center">
+                <Viewbox Grid.Column="1" StretchDirection="DownOnly" HorizontalAlignment="Center">
                     <StackPanel Orientation="Horizontal" Spacing="4">
                         <StackPanel.Styles>
                             <Style Selector="Button">
@@ -52,22 +52,21 @@
                                 <Setter Property="Foreground" Value="#DFDFE4"/>
                                 <Setter Property="FontWeight" Value="SemiBold"/>
                                 <Setter Property="Padding" Value="10,7"/>
-                                <Setter Property="CornerRadius" Value="6"/>
                             </Style>
                         </StackPanel.Styles>
                         <Grid>
                             <Button x:Name="WardrobeTab" Content="Wardrobe" Click="OpenWardrobe"/>
-                            <Border x:Name="WardrobeBar" Width="22" Height="3" CornerRadius="2" Background="#FF353D"
+                            <Border x:Name="WardrobeBar" Width="22" Height="3" Background="{DynamicResource AccentMain}"
                                     VerticalAlignment="Bottom" IsHitTestVisible="False" IsVisible="False"/>
                         </Grid>
                         <Grid>
                             <Button x:Name="HomeTab" Content="Home" Click="CloseDetailPage"/>
-                            <Border x:Name="HomeBar" Width="22" Height="3" CornerRadius="2" Background="#FF353D"
+                            <Border x:Name="HomeBar" Width="22" Height="3" Background="{DynamicResource AccentMain}"
                                     VerticalAlignment="Bottom" IsHitTestVisible="False" IsVisible="True"/>
                         </Grid>
                         <Grid>
                             <Button x:Name="ShopTab" Content="Shop" Click="OpenShop"/>
-                            <Border x:Name="ShopBar" Width="22" Height="3" CornerRadius="2" Background="#FF353D"
+                            <Border x:Name="ShopBar" Width="22" Height="3" Background="{DynamicResource AccentMain}"
                                     VerticalAlignment="Bottom" IsHitTestVisible="False" IsVisible="False"/>
                         </Grid>
                     </StackPanel>
@@ -78,7 +77,7 @@
                             <TextBlock x:Name="AccountStatus" VerticalAlignment="Center"
                                        Margin="0,0,10,0" Foreground="#E8E8EC"/>
                             <Button x:Name="LoginButton" Click="OnLoginClick"
-                                    Background="Transparent" Foreground="#E8E8EC" CornerRadius="5"
+                                    Background="Transparent" Foreground="#E8E8EC"
                                     BorderThickness="0" Height="34" Padding="8,0" VerticalContentAlignment="Center">
                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                     <Grid x:Name="MicrosoftIcon" ColumnDefinitions="7,7" RowDefinitions="7,7"
@@ -105,7 +104,6 @@
                                     <Setter Property="Background" Value="Transparent"/>
                                     <Setter Property="Foreground" Value="#DFDFE4"/>
                                     <Setter Property="BorderThickness" Value="0"/>
-                                    <Setter Property="CornerRadius" Value="5"/>
                                 </Style>
                                 <Style Selector="Button#CloseWindow:pointerover /template/ ContentPresenter">
                                     <Setter Property="Background" Value="#C51B28"/>
@@ -125,19 +123,75 @@
                 </Grid>
             </Grid>
         </Border>
-        <!-- Balance the server panel without narrowing the launch controls. -->
-        <Grid Grid.Row="1" Grid.Column="1" Margin="-20,12,44,12" MaxHeight="540"
-              VerticalAlignment="Center" RowDefinitions="*,Auto" KeyDown="OnVersionKey"
+        <Border x:Name="LeftSidebar" Grid.Row="1" Margin="16,16,0,16"
+                Background="#E517171A" BorderBrush="#343438" BorderThickness="1"
+                Padding="10,14,10,8" IsVisible="{Binding !#DetailPage.IsVisible}">
+            <Grid RowDefinitions="*,Auto">
+                <Grid.Styles>
+                    <Style Selector="Button">
+                        <Setter Property="HorizontalAlignment" Value="Stretch"/>
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                        <Setter Property="Background" Value="Transparent"/>
+                        <Setter Property="BorderThickness" Value="0"/>
+                        <Setter Property="Padding" Value="6,8"/>
+                        <Setter Property="FontSize" Value="13"/>
+                    </Style>
+                </Grid.Styles>
+                <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel>
+                        <TextBlock Text="Instances" FontSize="17" FontWeight="SemiBold" Margin="4,0,0,12"/>
+                        <StackPanel x:Name="InstanceList" Spacing="6"/>
+                        <Border Height="1" Background="#343438" Margin="4,18,4,14"/>
+                        <TextBlock Text="Quick settings" Foreground="#A9A9B2" FontWeight="SemiBold" FontSize="12" Margin="5,0,0,6"/>
+                        <Button x:Name="JavaShortcut" Click="OpenSettings">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock Text="Java"/>
+                                <TextBlock Grid.Column="1" x:Name="JavaSummary" Foreground="#B6B6BE"/>
+                            </Grid>
+                        </Button>
+                        <Button x:Name="RamShortcut" Click="OpenSettings">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock Text="RAM"/>
+                                <TextBlock Grid.Column="1" x:Name="RamSummary" Foreground="#B6B6BE"/>
+                            </Grid>
+                        </Button>
+                        <Button x:Name="GpuShortcut" Click="OpenSettings" ToolTip.Tip="Prefer discrete GPU">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock Text="GPU"/>
+                                <TextBlock Grid.Column="1" x:Name="GpuSummary" Foreground="#B6B6BE"/>
+                            </Grid>
+                        </Button>
+                        <Button x:Name="AdvancedShortcut" Click="OpenSettings">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock Text="Advanced"/>
+                                <PathIcon Grid.Column="1" Width="5" Height="9" Data="M0 1L1 0L6 5L1 10L0 9L4 5Z"/>
+                            </Grid>
+                        </Button>
+                    </StackPanel>
+                </ScrollViewer>
+                <Border Grid.Row="1" BorderBrush="#343438" BorderThickness="0,1,0,0" Padding="0,6,0,0">
+                    <Button x:Name="GitHubButton" Click="OpenGitHub" ToolTip.Tip="Open Redacted Client on GitHub"
+                            HorizontalContentAlignment="Center" AutomationProperties.Name="Redacted Client on GitHub">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <PathIcon Width="17" Height="17" Data="M12 .3a12 12 0 0 0-3.79 23.39c.6.11.82-.26.82-.58v-2.23c-3.34.73-4.04-1.42-4.04-1.42-.55-1.39-1.34-1.76-1.34-1.76-1.09-.75.08-.73.08-.73 1.21.08 1.84 1.24 1.84 1.24 1.07 1.83 2.81 1.3 3.5.99.11-.78.42-1.3.76-1.6-2.66-.3-5.46-1.33-5.46-5.93 0-1.31.47-2.38 1.24-3.22-.12-.3-.54-1.52.12-3.18 0 0 1.01-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.29-1.55 3.3-1.23 3.3-1.23.66 1.66.24 2.88.12 3.18.77.84 1.24 1.91 1.24 3.22 0 4.61-2.8 5.62-5.48 5.92.43.37.82 1.1.82 2.22v3.3c0 .32.22.7.83.58A12 12 0 0 0 12 .3Z"/>
+                            <TextBlock Text="GitHub"/>
+                        </StackPanel>
+                    </Button>
+                </Border>
+            </Grid>
+        </Border>
+        <Grid Grid.Row="1" Grid.Column="1" Margin="28,30,28,26" MaxHeight="540"
+              VerticalAlignment="Center" RowDefinitions="*,Auto"
               IsVisible="{Binding !#DetailPage.IsVisible}">
-            <Viewbox StretchDirection="DownOnly" VerticalAlignment="Bottom">
+            <Viewbox StretchDirection="DownOnly" VerticalAlignment="Center">
                 <StackPanel Width="260">
                     <local:PlayerNameTag x:Name="PlayerName" Height="36"/>
                     <Grid>
                         <Ellipse Width="150" Height="18" VerticalAlignment="Bottom" Margin="0,0,0,10">
                             <Ellipse.Fill>
                                 <RadialGradientBrush>
-                                    <GradientStop Color="#66B52323" Offset="0"/>
-                                    <GradientStop Color="#00B52323" Offset="1"/>
+                                    <GradientStop Color="{DynamicResource Glow66B52323}" Offset="0"/>
+                                    <GradientStop Color="{DynamicResource Glow00B52323}" Offset="1"/>
                                 </RadialGradientBrush>
                             </Ellipse.Fill>
                         </Ellipse>
@@ -150,54 +204,27 @@
                 <StackPanel Width="360">
                     <TextBlock x:Name="LaunchStatus" MaxHeight="68" TextAlignment="Center"
                                TextWrapping="Wrap" FontSize="13" Foreground="#C5C5CE"/>
-                    <StackPanel x:Name="PlayArea" VerticalAlignment="Bottom" Margin="0,0,0,10" HorizontalAlignment="Center" Spacing="8">
-                        <Button x:Name="PlayButton" Width="244" Height="64" CornerRadius="10"
-                                HorizontalAlignment="Center"
-                                Background="#CE1D28" Foreground="White" HorizontalContentAlignment="Center"
-                                VerticalContentAlignment="Center" Click="PlayClick">
-                            <StackPanel Orientation="Horizontal" Spacing="12">
-                                <PathIcon Data="M 0,0 L 16,10 L 0,20 Z" Width="16" Height="20"/>
-                                <TextBlock Text="PLAY" FontSize="23" FontWeight="Bold" LetterSpacing="2"/>
-                            </StackPanel>
-                        </Button>
-                        <Border x:Name="InstallPanel" IsVisible="False" Height="64" Width="320" CornerRadius="10"
+                    <StackPanel x:Name="LaunchProgress" VerticalAlignment="Bottom" Margin="0,0,0,10" HorizontalAlignment="Center" Spacing="8">
+                        <Border x:Name="InstallPanel" IsVisible="False" Height="64" Width="320"
                                 BorderThickness="1" BorderBrush="#483237" Background="#19191E" Padding="12,5">
                             <Grid RowDefinitions="*,8" ColumnDefinitions="*,Auto,Auto" Margin="0,0,0,5">
                                 <TextBlock x:Name="InstallItem" FontSize="13" VerticalAlignment="Center"
                                            TextTrimming="CharacterEllipsis" Margin="0,0,6,0"/>
                                 <TextBlock Grid.Column="1" x:Name="InstallPercent" FontWeight="SemiBold"
-                                           VerticalAlignment="Center" Foreground="#FF858A"/>
-                                <Button Grid.Column="2" Content="×" Click="PlayClick" Background="Transparent"
+                                           VerticalAlignment="Center" Foreground="{DynamicResource AccentText}"/>
+                                <Button Grid.Column="2" Content="×" Click="CancelLaunch" Background="Transparent"
                                         Padding="6,0" FontSize="19" ToolTip.Tip="Cancel launch"
                                         AutomationProperties.Name="Cancel launch"/>
                                 <ProgressBar Grid.Row="1" Grid.ColumnSpan="3" x:Name="InstallBar" Height="7"
-                                             Minimum="0" Maximum="100" Foreground="#ED303B" Background="#38383F"/>
+                                             Minimum="0" Maximum="100" Foreground="{DynamicResource AccentMain}" Background="#38383F"/>
                             </Grid>
                         </Border>
-                        <StackPanel x:Name="VersionSelector" Orientation="Horizontal" HorizontalAlignment="Center">
-                            <StackPanel.Styles>
-                                <Style Selector="Button">
-                                    <Setter Property="Background" Value="Transparent"/>
-                                    <Setter Property="BorderThickness" Value="0"/>
-                                    <Setter Property="Foreground" Value="#CACAD1"/>
-                                    <Setter Property="Padding" Value="12,6"/>
-                                </Style>
-                            </StackPanel.Styles>
-                            <Button Click="CycleVersion" Tag="-1" AutomationProperties.Name="Previous version">
-                                <PathIcon Width="6" Height="10" Data="M 6,0 L 0,5 L 6,10 Z"/>
-                            </Button>
-                            <Button x:Name="VersionLabel" Click="OpenVersions" FontSize="14" MinWidth="130"
-                                    HorizontalContentAlignment="Center" ToolTip.Tip="Choose Minecraft version"/>
-                            <Button Click="CycleVersion" Tag="1" AutomationProperties.Name="Next version">
-                                <PathIcon Width="6" Height="10" Data="M 0,0 L 6,5 L 0,10 Z"/>
-                            </Button>
-                        </StackPanel>
                     </StackPanel>
                 </StackPanel>
             </Viewbox>
             <Viewbox Grid.RowSpan="2" StretchDirection="DownOnly">
                 <Grid Width="360" Height="248" Background="{x:Null}">
-                    <Border x:Name="RuntimePanel" IsVisible="False" Background="#141416" CornerRadius="10"
+                    <Border x:Name="RuntimePanel" IsVisible="False" Background="#141416"
                             BorderThickness="1" BorderBrush="#343438" Padding="16">
                         <StackPanel Spacing="8">
                             <TextBlock Text="Use this Java installation?" FontSize="17" FontWeight="SemiBold"/>
@@ -206,51 +233,31 @@
                                 <TextBlock x:Name="RuntimePath" TextWrapping="Wrap" FontSize="13"/>
                             </ScrollViewer>
                             <StackPanel Orientation="Horizontal" Spacing="6">
-                                <Button Content="Use Java" Click="UseJava" Background="#B51B20" Foreground="White"/>
+                                <Button Content="Use Java" Click="UseJava" Background="{DynamicResource AccentButton}" Foreground="White"/>
                                 <Button Content="Download Java" Click="DownloadJava"/>
-                                <Button Content="Cancel" Click="PlayClick"/>
+                                <Button Content="Cancel" Click="CancelLaunch"/>
                             </StackPanel>
-                        </StackPanel>
-                    </Border>
-                    <Border x:Name="VersionPanel" Background="#FC141416" BorderBrush="#343438" BorderThickness="1"
-                            CornerRadius="10" Padding="18" Width="310" VerticalAlignment="Center"
-                            Opacity="0" IsHitTestVisible="False" IsEnabled="False">
-                        <Border.Transitions>
-                            <Transitions>
-                                <DoubleTransition Property="Opacity" Duration="0:0:0.18"/>
-                            </Transitions>
-                        </Border.Transitions>
-                        <StackPanel Spacing="10">
-                            <Grid ColumnDefinitions="*,Auto">
-                                <TextBlock Text="Minecraft versions" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                                <Button Grid.Column="1" Content="×" FontSize="20" Padding="8,0" Background="Transparent"
-                                        Click="CloseVersions" AutomationProperties.Name="Close versions"/>
-                            </Grid>
-                            <Button x:Name="VersionOne" Tag="0" HorizontalAlignment="Stretch" Padding="14,11"
-                                    CornerRadius="6" Click="PickVersion"/>
-                            <Button x:Name="VersionTwo" Tag="1" HorizontalAlignment="Stretch" Padding="14,11"
-                                    CornerRadius="6" Click="PickVersion"/>
                         </StackPanel>
                     </Border>
                 </Grid>
             </Viewbox>
         </Grid>
-        <Grid x:Name="RightSidebar" Grid.Row="1" Grid.Column="2"
-              Margin="0,14,14,14" IsVisible="{Binding !#DetailPage.IsVisible}">
-            <Border x:Name="ServerPanel" Background="#99141416" Padding="12"
-                    BorderBrush="#343438" BorderThickness="1" CornerRadius="8">
+        <Grid x:Name="RightSidebar" Grid.Row="1" Grid.Column="2" RowDefinitions="*,*" RowSpacing="16"
+              Margin="0,16,16,16" IsVisible="{Binding !#DetailPage.IsVisible}">
+            <Border x:Name="ServerPanel" Background="#E517171A" Padding="12,14"
+                    BorderBrush="#343438" BorderThickness="1">
                 <Grid RowDefinitions="Auto,Auto,*">
-                    <Grid ColumnDefinitions="*,Auto,Auto">
+                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4">
                         <TextBlock Text="Servers" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center"/>
                         <Button Grid.Column="1" x:Name="RefreshServers" Content="↻" FontSize="18" Padding="7,2"
                                 Background="Transparent" Click="OnRefreshServers" ToolTip.Tip="Refresh servers"
                                 AutomationProperties.Name="Refresh servers"/>
                         <Button Grid.Column="2" x:Name="NewServer" Content="+" FontSize="18" Padding="9,2"
-                                Background="#B51B20" Foreground="White" Click="OnNewServer"
+                                Background="{DynamicResource AccentButton}" Foreground="White" Click="OnNewServer"
                                 AutomationProperties.Name="Add server" ToolTip.Tip="Add server"/>
                     </Grid>
                     <TextBlock Grid.Row="1" x:Name="ServerHint" TextWrapping="Wrap" Foreground="#B4B4BD"
-                               FontSize="13" Margin="0,6,0,4"/>
+                               FontSize="13" Margin="0,10,0,12"/>
                     <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Disabled">
                         <StackPanel Spacing="8">
                             <StackPanel x:Name="ServerForm" Spacing="6" IsVisible="False">
@@ -261,19 +268,36 @@
                                 <Grid ColumnDefinitions="*,*">
                                     <Button Content="Cancel" Click="CloseServerForm" HorizontalAlignment="Stretch"
                                             Padding="3,5" Margin="0,0,3,0" HorizontalContentAlignment="Center"/>
-                                    <Button Grid.Column="1" Content="Save" Click="SaveServer" Background="#B51B20"
+                                    <Button Grid.Column="1" Content="Save" Click="SaveServer" Background="{DynamicResource AccentButton}"
                                             Foreground="White" HorizontalAlignment="Stretch" Padding="3,5"
                                             Margin="3,0,0,0" HorizontalContentAlignment="Center"/>
                                 </Grid>
                             </StackPanel>
-                            <StackPanel x:Name="ServerRows" Spacing="10"/>
+                            <StackPanel x:Name="ServerRows" Spacing="12"/>
                         </StackPanel>
                     </ScrollViewer>
                 </Grid>
             </Border>
+            <Border Grid.Row="1" Background="#E517171A" BorderBrush="#343438" BorderThickness="1" Padding="12">
+                <Grid RowDefinitions="Auto,*,Auto" RowSpacing="8">
+                    <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
+                        <TextBlock Text="News &amp; Updates" FontSize="16" FontWeight="SemiBold"/>
+                    </Viewbox>
+                    <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel Spacing="8">
+                            <TextBlock x:Name="NewsStatus" FontSize="12" Foreground="#A9A9B2"
+                                       TextWrapping="Wrap" Text="Checking for releases…"/>
+                            <StackPanel x:Name="ReleaseRows" Spacing="8"/>
+                        </StackPanel>
+                    </ScrollViewer>
+                    <Button Grid.Row="2" x:Name="AllReleases" Content="All releases ↗" Click="OpenGitHub"
+                            Background="Transparent" BorderThickness="0" Padding="0,3" FontSize="12"
+                            Foreground="{DynamicResource AccentText}" ToolTip.Tip="View all releases on GitHub"/>
+                </Grid>
+            </Border>
         </Grid>
         <Border x:Name="DetailPage" Grid.Row="1" Grid.ColumnSpan="3" Margin="14"
-                Background="#99141416" BorderBrush="#343438" BorderThickness="1" CornerRadius="8"
+                Background="#99141416" BorderBrush="#343438" BorderThickness="1"
                 IsVisible="False">
             <Grid>
                 <TextBlock x:Name="ShopMessage" IsVisible="False"
@@ -282,26 +306,29 @@
                 <local:WardrobeView x:Name="Wardrobe" IsVisible="False"/>
             </Grid>
         </Border>
-        <Grid Grid.Row="1" Grid.Column="1" Margin="-32,0,32,0" VerticalAlignment="Top">
+        <Grid Grid.Row="1" Grid.Column="1" VerticalAlignment="Top">
         <Border Margin="12" Padding="14"
-                VerticalAlignment="Top" CornerRadius="6" Background="#EE201719"
+                VerticalAlignment="Top" Background="#EE201719"
                 x:Name="LoginNotice" IsVisible="False">
             <TextBlock x:Name="LoginMessage" TextWrapping="Wrap" Foreground="#FFE2E2"/>
         </Border>
         </Grid>
     </Grid>
     <Grid x:Name="SettingsOverlay" IsVisible="False" Background="#99000000" KeyDown="SettingsKey" Margin="0">
-        <Border Background="#161619" BorderBrush="#343438" BorderThickness="1" CornerRadius="16"
-                MaxWidth="476" MaxHeight="610" Margin="16" Padding="22,18" VerticalAlignment="Center">
-            <Grid RowDefinitions="Auto,*,Auto,Auto">
+        <Border Background="#161619" BorderBrush="#343438" BorderThickness="1"
+                MaxWidth="476" MaxHeight="610" Margin="16" Padding="22,18">
+            <Grid RowDefinitions="Auto,*,Auto,Auto,Auto">
                 <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,14">
                     <TextBlock Text="Settings" FontSize="21" FontWeight="SemiBold"/>
-                    <TextBlock Grid.Column="1" x:Name="SettingsVersion" VerticalAlignment="Center" Foreground="#A9A9B2"/>
+                    <TextBlock Grid.Column="1" Text="All versions" VerticalAlignment="Center" Foreground="#A9A9B2"/>
                 </Grid>
                 <ScrollViewer Grid.Row="1" x:Name="SettingsScroll" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel Spacing="12" Margin="0,0,8,0">
-                        <TextBlock x:Name="JavaHeading" FontWeight="SemiBold"/>
-                        <Border Background="#222227" CornerRadius="8" Padding="10,2,2,2">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Text="Java runtimes" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            <ComboBox Grid.Column="1" x:Name="JavaTarget" AutomationProperties.Name="Java runtime to configure"/>
+                        </Grid>
+                        <Border Background="#222227" Padding="10,2,2,2">
                             <Grid ColumnDefinitions="*,Auto,Auto">
                                 <TextBlock x:Name="JavaLocation" VerticalAlignment="Center" FontSize="12"
                                            Foreground="#D7D7DD" TextTrimming="CharacterEllipsis"/>
@@ -314,10 +341,10 @@
                             </Grid>
                         </Border>
                         <Button x:Name="DetectJava" Content="Detect automatically" HorizontalAlignment="Left"
-                                Background="Transparent" Padding="0" FontSize="12" Foreground="#FF7379" Click="AutoJava"/>
+                                Background="Transparent" Padding="0" FontSize="12" Foreground="{DynamicResource AccentText}" Click="AutoJava"/>
                         <Grid ColumnDefinitions="*,Auto" Margin="0,4,0,0">
                             <TextBlock Text="Allocated RAM" FontWeight="SemiBold"/>
-                            <TextBlock Grid.Column="1" x:Name="RamLabel" Foreground="#FF7379" FontWeight="SemiBold"/>
+                            <TextBlock Grid.Column="1" x:Name="RamLabel" Foreground="{DynamicResource AccentText}" FontWeight="SemiBold"/>
                         </Grid>
                         <Slider x:Name="RamSlider" Minimum="1" Maximum="16" TickFrequency="0.5" SmallChange="0.5"
                                 LargeChange="1" IsSnapToTickEnabled="True" AutomationProperties.Name="Allocated RAM in GB"/>
@@ -334,18 +361,33 @@
                                            Text="Only use commands you trust. The command runs in the game folder before each launch. A nonzero exit code stops the launch."/>
                             </StackPanel>
                         </Expander>
-                        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" RowSpacing="6">
+                        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="6">
                             <TextBlock Text="Close to system tray" VerticalAlignment="Center"/>
                             <ToggleSwitch Grid.Column="1" x:Name="TraySetting" OnContent="" OffContent="" AutomationProperties.Name="Close to system tray"/>
                             <TextBlock Grid.Row="1" Text="Start with Windows" VerticalAlignment="Center"/>
                             <ToggleSwitch Grid.Row="1" Grid.Column="1" x:Name="StartupSetting" OnContent="" OffContent="" AutomationProperties.Name="Start with Windows"/>
+                            <TextBlock Grid.Row="2" Text="Prefer discrete GPU" VerticalAlignment="Center"/>
+                            <ToggleSwitch Grid.Row="2" Grid.Column="1" x:Name="GpuSetting" OnContent="" OffContent=""
+                                          AutomationProperties.Name="Prefer discrete GPU"
+                                          ToolTip.Tip="On requests high performance. Off requests power saving. Applies on the next game launch."/>
+                            <TextBlock Grid.Row="3" Text="Pause release checks" VerticalAlignment="Center"/>
+                            <ToggleSwitch Grid.Row="3" Grid.Column="1" x:Name="PauseNewsSetting" OnContent="" OffContent=""
+                                          AutomationProperties.Name="Pause release checks"/>
                         </Grid>
                     </StackPanel>
                 </ScrollViewer>
                 <TextBlock Grid.Row="2" x:Name="SettingsError" Foreground="#FF858A" TextWrapping="Wrap" FontSize="12"/>
-                <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,16,0,0">
-                    <Button x:Name="DiscardSettingsButton" Content="Cancel" Click="CancelSettings" CornerRadius="7" Background="Transparent" Padding="16,9"/>
-                    <Button x:Name="SaveSettingsButton" Content="Save changes" Click="SaveSettings" CornerRadius="7" Background="#CE1D28" Foreground="White" Padding="16,9"/>
+                <Border Grid.Row="3" Margin="0,12,0,0" Padding="0,12,0,0" BorderThickness="0,1,0,0" BorderBrush="#343438">
+                    <Grid ColumnDefinitions="Auto,*">
+                        <TextBlock Text="Accent color" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                        <Viewbox Grid.Column="1" StretchDirection="DownOnly" HorizontalAlignment="Right" Margin="10,0,0,0">
+                            <StackPanel x:Name="AccentChoices" Orientation="Horizontal" Spacing="7"/>
+                        </Viewbox>
+                    </Grid>
+                </Border>
+                <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,16,0,0">
+                    <Button x:Name="DiscardSettingsButton" Content="Cancel" Click="CancelSettings" Background="Transparent" Padding="16,9"/>
+                    <Button x:Name="SaveSettingsButton" Content="Save changes" Click="SaveSettings" Background="{DynamicResource AccentSave}" Foreground="White" Padding="16,9"/>
                 </StackPanel>
             </Grid>
         </Border>

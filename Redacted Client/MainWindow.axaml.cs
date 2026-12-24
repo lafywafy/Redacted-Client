@@ -31,8 +31,9 @@ public partial class MainWindow : Window
         };
         if (skinRoot != null) Wardrobe.SkinRoot = skinRoot;
         LoadHomeSkin();
-        InitializePlay();
+        InitializePlay(skinRoot);
         InitializeServers(skinRoot);
+        if (skinRoot == null) InitializeNews();
         PointerGlow.RenderTransform = _glowPosition;
         _refresh.Tick += async (_, _) =>
         {
@@ -42,6 +43,7 @@ public partial class MainWindow : Window
         Closed += (_, _) =>
         {
             _launch?.Cancel();
+            _gameGpu.Dispose();
             _refresh.Stop();
             _pending?.Cancel();
             _auth.SignOut();

@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -57,7 +56,7 @@ public partial class WardrobeView : UserControl
                     Children = { Icon(slot, "#F2F2F6"), new TextBlock { Text = slot.ToString(), FontWeight = FontWeight.SemiBold } }
                 },
                 HorizontalAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(10, 13),
-                CornerRadius = new CornerRadius(7), Foreground = Brushes.White
+                Foreground = Brushes.White
             };
             button.Click += (_, _) => SelectSlot(slot);
             Categories.Children.Add(button);
@@ -82,7 +81,7 @@ public partial class WardrobeView : UserControl
 
     internal void ClosePreview()
     {
-        CloseBrowser();
+        LeaveSkinMode();
         _capeRequest?.Cancel();
         if (_avatar != null) _avatar.TextureLoaded -= SyncAvatar;
         _avatar = null;
@@ -99,6 +98,7 @@ public partial class WardrobeView : UserControl
         }
         ApplyOutfit(_preview, Doll.Model, TagName, _avatar.ProfileCape);
         Doll.RefreshPreview();
+        UpdateEquipButton();
     }
 
     private void Reset()
@@ -119,10 +119,11 @@ public partial class WardrobeView : UserControl
     private void SelectSlot(Slot slot)
     {
         if (slot != _slot && _capeRequest != null) _capeRequest.Cancel();
+        LeaveSkinMode();
         _slot = slot;
         for (int i = 0; i < Categories.Children.Count; i++)
-            ((Button)Categories.Children[i]).Background = Brush.Parse(i == (int)slot ? "#A81B25" : "#232328");
-        SectionTitle.Text = slot == Slot.Skin ? "Whole skin" : slot.ToString();
+            ((Button)Categories.Children[i]).Background = i == (int)slot ? Accent.BrushFor("#A81B25") : Brush.Parse("#232328");
+        SectionTitle.Text = slot == Slot.Skin ? "Skins" : slot.ToString();
         SkinOptions.IsVisible = FindSkin.IsVisible = slot == Slot.Skin;
         Filter.PlaceholderText = slot == Slot.Skin ? "Search skins by name" : $"Search {slot.ToString().ToLowerInvariant()} by name";
         Filter.Text = "";
@@ -134,6 +135,11 @@ public partial class WardrobeView : UserControl
     {
         if (_slot == Slot.Skin)
         {
+            if (_featured)
+            {
+                foreach (var result in _results.Keys) yield return result;
+                yield break;
+            }
             if (_session != null) yield return new(_session.Name, "Minecraft profile", "#E1E1EA");
             yield return new("Steve", "Launcher skin", "#3FC7B5");
             var folders = _session == null ? new[] { SkinFolder } : [SkinFolder, FolderFor(null)];
@@ -150,7 +156,7 @@ public partial class WardrobeView : UserControl
 
     private void OnFilterChanged(object? sender, TextChangedEventArgs e)
     {
-        if (_avatar != null) ListItems();
+        if (_avatar != null && !_featured && !_removing) ListItems();
     }
 
     private void ListItems()
@@ -161,19 +167,24 @@ public partial class WardrobeView : UserControl
         Notice.Text = _slot != Slot.Skin ? "Select a cosmetic to preview it. Equip saves it on Home."
             : _session == null ? "Equip saves this skin for your Home preview."
             : "Equip updates your public Minecraft Java skin.";
+        if (_featured) Notice.Text = _session == null ? "MineSkin · Select a skin to preview it."
+            : "MineSkin · Equip updates your public Minecraft Java skin.";
+        if (_removing) Notice.Text = "Select imported skins to move to the Recycle Bin.";
         try
         {
-            foreach (var item in Inventory().Where(x => x.Name.Contains(search, StringComparison.OrdinalIgnoreCase)))
+            foreach (var item in Inventory().Where(x => _featured || x.Name.Contains(search, StringComparison.OrdinalIgnoreCase)))
             {
                 bool equipped = _slot == Slot.Skin ? (_avatar?.Equipped is { } saved
-                    ? saved.Name == item.Name && item.Source != "Minecraft profile"
+                    ? saved.Name == item.Name && item.Source != "Minecraft profile" && !_featured
                     : item.Source == (_session == null ? "Launcher skin" : "Minecraft profile"))
                     : _equipped.GetValueOrDefault(_slot)?.Item == item;
+                if (_removing && (item.File == null || equipped)) continue;
                 bool selected = _slot == Slot.Skin ? (_chosenSkin == null ? equipped : _chosenSkin == item)
                     : _preview.GetValueOrDefault(_slot)?.Item == item;
+                if (_removing) selected = _marked.Contains(item.File!);
                 var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto") };
                 row.Children.Add(new Border { Background = Brush.Parse("#151519"), Width = 42, Height = 42,
-                    CornerRadius = new CornerRadius(6), Child = Icon(_slot, item.Color) });
+                    Child = _featured ? new SkinFace(_results[item].Pixels) : Icon(_slot, item.Color) });
                 var labels = new StackPanel { Margin = new Thickness(12, 0), VerticalAlignment = VerticalAlignment.Center };
                 labels.Children.Add(new TextBlock { Text = item.Name, FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
                 labels.Children.Add(new TextBlock { Text = equipped ? $"{item.Source} · Equipped" : item.Source, Foreground = Brush.Parse("#BABAC6"), FontSize = 12 });
@@ -187,15 +198,15 @@ public partial class WardrobeView : UserControl
                 }
                 var button = new Button { Content = row, HorizontalAlignment = HorizontalAlignment.Stretch,
                     HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(10),
-                    BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8),
-                    BorderBrush = Brush.Parse(selected ? "#EB404A" : "#37373F"),
-                    Background = Brush.Parse(selected ? "#421B22" : "#DE202024") };
-                button.Click += (_, _) => TryOn(item);
+                    BorderThickness = new Thickness(1),
+                    BorderBrush = selected ? Accent.BrushFor("#EB404A") : Brush.Parse("#37373F"),
+                    Background = selected ? Accent.BrushFor("#421B22") : Brush.Parse("#DE202024") };
+                button.Click += (_, _) => { if (_removing) MarkSkin(item.File!); else TryOn(item); };
                 Items.Children.Add(button);
             }
             Total.Text = Items.Children.Count == 1 ? "1 item" : $"{Items.Children.Count} items";
-            if (Items.Children.Count == 0) Notice.Text = _slot == Slot.Skin
-                ? "No local matches. Press Enter to search Skindex." : search.Length == 0 ? "You don’t own any cosmetics in this category yet." : "No matching cosmetics.";
+            if (Items.Children.Count == 0) Notice.Text = _removing ? "No removable skins in this selection." : _featured ? "No matching MineSkin results." : _slot == Slot.Skin
+                ? "No local matches. Try Featured." : search.Length == 0 ? "You don’t own any cosmetics in this category yet." : "No matching cosmetics.";
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -214,6 +225,7 @@ public partial class WardrobeView : UserControl
         if (_avatar == null) return;
         Doll.Model.Slim = Slim.IsChecked == true;
         Doll.RefreshPreview();
+        UpdateEquipButton();
     }
 
     private async void OnEquipSkin(object? sender, RoutedEventArgs e)
@@ -224,12 +236,6 @@ public partial class WardrobeView : UserControl
         var account = _session;
         var folder = SkinFolder;
         var selected = _chosenSkin;
-        if (account != null && (selected == null || selected.Source == "Minecraft profile") &&
-            avatar.Equipped == null)
-        {
-            Notice.Text = "Your Minecraft profile skin is already equipped.";
-            return;
-        }
         bool uploaded = false;
         _uploading = true;
         UpdateEquipButton();
@@ -275,9 +281,9 @@ public partial class WardrobeView : UserControl
         {
             try
             {
-                model.Skin = item.File != null ? ReadSkin(item.File) :
+                model.Skin = _featured ? _results[item].Pixels : item.File != null ? ReadSkin(item.File) :
                     item.Source == "Minecraft profile" ? _avatar!.Model.Skin : SkinTexture.Fallback;
-                SetArms(item.Source == "Minecraft profile" ? _avatar!.Model.Slim :
+                SetArms(_avatar != null && model.Skin.AsSpan().SequenceEqual(_avatar.Model.Skin) ? _avatar.Model.Slim :
                     model.Skin.Length == 4096 && (model.Skin[20 * 64 + 54] >>> 24) == 0);
             }
             catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
@@ -333,24 +339,11 @@ public partial class WardrobeView : UserControl
         return pixels;
     }
 
-    internal static Uri SkindexUrl(string query)
-    {
-        var words = query.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
-        string slug = Uri.EscapeDataString(string.Join("-", words).Trim('.').ToLowerInvariant());
-        return new Uri("https://www.minecraftskins.com/" + (slug.Length == 0 ? "" : $"search/skin/{slug}/1/"));
-    }
-
     private void OnFilterKey(object? sender, KeyEventArgs e)
     {
-        if (e.Key != Key.Enter || _slot != Slot.Skin) return;
+        if (!_featured || e.Key != Key.Enter) return;
         e.Handled = true;
-        SearchSkindex(sender, e);
-    }
-
-    private void ExternalSearch(object? sender, RoutedEventArgs e)
-    {
-        try { Process.Start(new ProcessStartInfo(SkindexUrl(Filter.Text ?? "").AbsoluteUri) { UseShellExecute = true }); }
-        catch (Exception) { BrowseStatus.Text = "Couldn’t open Skindex in your browser."; }
+        RunSearch(sender, e);
     }
 
     private static int[] ReadSkin(string path)

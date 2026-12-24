@@ -18,20 +18,33 @@
                 <TextBlock x:Name="SectionTitle" FontSize="20" FontWeight="SemiBold"/>
                 <TextBlock Grid.Column="1" x:Name="Total" VerticalAlignment="Center" Foreground="#B4B4BD"/>
             </Grid>
-            <Grid Grid.Row="1" ColumnDefinitions="*,Auto">
+            <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto">
                 <TextBox x:Name="Filter" PlaceholderText="Search by name" KeyDown="OnFilterKey"
                          MinWidth="0" MaxLength="80" TextChanged="OnFilterChanged" AutomationProperties.Name="Search wardrobe"/>
-                <Button x:Name="FindSkin" Grid.Column="1" Margin="8,0,0,0" Background="#B51B20" Foreground="White"
-                        VerticalAlignment="Stretch" Content="Skindex" Click="SearchSkindex" ToolTip.Tip="Browse Skindex here"/>
+                <Button x:Name="FindSkin" Grid.Column="1" Margin="8,0,0,0" Background="{DynamicResource AccentButton}" Foreground="White"
+                        VerticalAlignment="Stretch" Content="Featured" Click="ToggleFeatured"/>
+                <Button Grid.Column="2" x:Name="OnlineSearch" IsVisible="False" Click="RunSearch"
+                        Content="Search" Margin="6,0,0,0"/>
             </Grid>
             <TextBlock x:Name="Notice" Grid.Row="2" Margin="0,10,0,4" TextWrapping="Wrap" Foreground="#C3C3CE" FontSize="13"/>
-            <ScrollViewer Grid.Row="3" HorizontalScrollBarVisibility="Disabled">
+            <ScrollViewer x:Name="ItemScroll" Grid.Row="3" HorizontalScrollBarVisibility="Disabled">
                 <StackPanel x:Name="Items" Spacing="8" Margin="0,8,12,8"/>
             </ScrollViewer>
-            <WrapPanel Grid.Row="4" x:Name="SkinOptions">
-                <Button Content="Import PNG" Click="ImportSkin" Margin="0,4,12,0"/>
-                <CheckBox Content="Slim arms" x:Name="Slim" IsCheckedChanged="ChangeArms" Margin="0,4,0,0"/>
-            </WrapPanel>
+            <Grid Grid.Row="4" x:Name="SkinOptions" ColumnDefinitions="*,Auto">
+                <WrapPanel x:Name="SkinActions">
+                    <Button x:Name="ImportButton" Content="Import PNG" Click="ImportSkin" Margin="0,4,10,0"/>
+                    <Button x:Name="SaveOnline" Content="Save skin" Click="SaveFeatured" IsVisible="False" Margin="0,4,10,0"/>
+                    <CheckBox Content="Slim arms" x:Name="Slim" IsCheckedChanged="ChangeArms" Margin="0,4,0,0"/>
+                </WrapPanel>
+                <Button Grid.Column="1" x:Name="TrashButton" Background="Transparent" Click="StartRemoval"
+                        ToolTip.Tip="Select skins to delete" AutomationProperties.Name="Select skins to delete">
+                    <PathIcon Width="15" Height="17" Data="M7 1H13V3H19V5H1V3H7Z M3 7H17L16 21H4Z M7 9V18H9V9Z M11 9V18H13V9Z"/>
+                </Button>
+                <WrapPanel Grid.ColumnSpan="2" x:Name="DeleteActions" IsVisible="False">
+                    <Button Content="Cancel" x:Name="CancelDelete" Click="CancelRemoval" Margin="0,0,8,0"/>
+                    <Button x:Name="ConfirmDelete" Click="ConfirmRemoval" Background="#B51B20" Foreground="White"/>
+                </WrapPanel>
+            </Grid>
         </Grid>
         <Border Grid.Column="2" Background="#85141416" BorderBrush="#343438" BorderThickness="1,0,0,0">
             <Grid RowDefinitions="*,Auto" Margin="12">
@@ -44,27 +57,12 @@
                     </StackPanel>
                 </Viewbox>
                 <StackPanel Grid.Row="1" Spacing="6" HorizontalAlignment="Center">
-                    <Button x:Name="EquipSkin" Content="Equip" Background="#BC1D29" Foreground="White"
+                    <Button x:Name="EquipSkin" Content="Equip" Background="{DynamicResource AccentButton}" Foreground="White"
                             HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Click="OnEquipSkin"
-                            CornerRadius="6" Padding="14,8" FontWeight="SemiBold"/>
+                            Padding="14,8" FontWeight="SemiBold"/>
                     <Button Content="Reset preview" HorizontalAlignment="Center" Click="ResetPreview"/>
                 </StackPanel>
             </Grid>
         </Border>
-        <Grid x:Name="BrowsePanel" Grid.ColumnSpan="3" IsVisible="False" Background="#111114" RowDefinitions="Auto,*,Auto">
-            <Grid ColumnDefinitions="Auto,Auto,*,Auto" Margin="12,8">
-                <Button Content="← Wardrobe" Click="ExitBrowser"/>
-                <Button Grid.Column="1" Content="Back" Click="BrowserBack" Margin="8,0"/>
-                <TextBlock Grid.Column="2" Text="www.minecraftskins.com" VerticalAlignment="Center"
-                           Foreground="#C5C5CF" TextTrimming="CharacterEllipsis" HorizontalAlignment="Center"/>
-                <Button Grid.Column="3" Content="Open in browser ↗" Click="ExternalSearch"/>
-            </Grid>
-            <Border x:Name="BrowserHost" Grid.Row="1" Margin="10,0" Background="#202024"/>
-            <Grid Grid.Row="2" Margin="12,8" ColumnDefinitions="*,Auto">
-                <TextBlock x:Name="BrowseStatus" FontSize="13" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,10,0"/>
-                <Button Grid.Column="1" x:Name="UseDownload" Content="Import and preview" Background="#B51B20"
-                        Foreground="White" Click="ImportDownload" IsVisible="False"/>
-            </Grid>
-        </Grid>
     </Grid>
 </UserControl>

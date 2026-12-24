@@ -20,6 +20,9 @@ internal sealed record LauncherSettings
     public string Game { get; init; } = "";
     public string Before { get; init; } = "";
     public bool ToTray { get; init; }
+    public bool PreferDiscreteGpu { get; init; } = true;
+    public bool PauseNews { get; init; }
+    public string AccentName { get; init; } = "Red";
 
     internal static int MaxGb => Math.Max(2, (int)(GC.GetGCMemoryInfo().TotalAvailableMemoryBytes >> 30) - 1);
     internal static LauncherSettings Load(string path)

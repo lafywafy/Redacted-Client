@@ -66,10 +66,19 @@ public partial class WardrobeView
 
     private void UpdateEquipButton()
     {
+        if (_slot == Slot.Skin)
+        {
+            bool current = _avatar != null && Doll.Model.Slim == _avatar.Model.Slim &&
+                Doll.Model.Skin.AsSpan().SequenceEqual(_avatar.Model.Skin);
+            EquipSkin.Content = _uploading ? "Equipping…" : current ? "Equipped" : _session == null ? "Equip" : "Equip on Minecraft";
+            EquipSkin.IsEnabled = !current && !_uploading && !_removing && (!_featured || _chosenSkin != null);
+            TrashButton.IsEnabled = !_uploading;
+            SaveOnline.IsEnabled = _chosenSkin != null && _results.ContainsKey(_chosenSkin);
+            return;
+        }
         var selection = _preview.GetValueOrDefault(_slot);
-        EquipSkin.Content = _slot == Slot.Skin && _session != null ? "Equip on Minecraft"
-            : selection != null && selection == _equipped.GetValueOrDefault(_slot) ? "Unequip" : "Equip";
-        EquipSkin.IsEnabled = _slot == Slot.Skin ? !_uploading : selection != null && _capeRequest == null;
+        EquipSkin.Content = selection != null && selection == _equipped.GetValueOrDefault(_slot) ? "Unequip" : "Equip";
+        EquipSkin.IsEnabled = selection != null && _capeRequest == null;
     }
 
     private void EquipCosmetic()

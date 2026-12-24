@@ -16,7 +16,7 @@ public partial class MainWindow
     private LauncherSettings _settings = new();
     private string _settingsFile = "";
     private GameRelease _editingRelease = GameRelease.Choices[0];
-    private string? _javaDraft;
+    private Dictionary<int, string> _javaDraft = new();
     private CancellationTokenSource? _detection;
     private bool _startup;
     private bool _desktopSettings;
@@ -29,6 +29,12 @@ public partial class MainWindow
         _settingsFile = Path.Combine(testRoot ?? Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Redacted Client"), "settings.json");
         _settings = LauncherSettings.Load(_settingsFile);
+        InitializeAccents();
+        JavaTarget.ItemsSource = GameRelease.Choices.Select(r => $"Java {r.Java} · Minecraft {r.Id}").ToArray();
+        JavaTarget.SelectionChanged += (_, _) =>
+        {
+            if (SettingsOverlay.IsVisible && JavaTarget.SelectedIndex >= 0) ShowRuntime();
+        };
         RamSlider.Maximum = LauncherSettings.MaxGb;
         RamSlider.ValueChanged += (_, _) => UpdateRamLabel();
         Closed += (_, _) => _detection?.Cancel();
@@ -36,11 +42,20 @@ public partial class MainWindow
 
     private void UpdateRamLabel() => RamLabel.Text = $"{RamSlider.Value:0.#} GB";
 
+    private void UpdateQuickSettings()
+    {
+        JavaSummary.Text = GameRelease.Choices[_selected].Java.ToString();
+        RamSummary.Text = $"{_settings.RamMb / 1024d:0.#} GB";
+        GpuSummary.Text = _settings.PreferDiscreteGpu ? "Discrete" : "Power save";
+    }
+
     private void OpenSettings(object? sender, RoutedEventArgs e)
     {
-        _editingRelease = GameRelease.Choices[_selected];
-        SettingsVersion.Text = $"Minecraft {_editingRelease.Id}";
-        JavaHeading.Text = $"Java {_editingRelease.Java} runtime";
+        _javaDraft = new(_settings.JavaPaths);
+        PreviewAccent(_settings.AccentName);
+        JavaTarget.SelectedIndex = _selected;
+        GpuSetting.IsChecked = _settings.PreferDiscreteGpu;
+        PauseNewsSetting.IsChecked = _settings.PauseNews;
         SettingsError.Text = "";
         RamSlider.Value = _settings.RamMb / 1024d;
         UpdateRamLabel();
@@ -56,20 +71,34 @@ public partial class MainWindow
             SettingsError.Text = "Windows startup preferences are unavailable.";
         }
         StartupSetting.IsChecked = _startup;
-        AdvancedSettings.IsExpanded = false;
+        AdvancedSettings.IsExpanded = sender == AdvancedShortcut;
         SettingsScroll.Offset = default;
-        // The native WebView otherwise draws above Avalonia overlays.
-        Wardrobe.BrowserHost.IsVisible = false;
         SettingsOverlay.IsVisible = true;
-        BrowseJava.Focus();
-        if (_settings.JavaPaths.TryGetValue(_editingRelease.Java, out var path)) SetJavaDraft(path);
-        else AutoJava(sender, e);
+        ShowRuntime();
+        Control target = sender == RamShortcut ? RamSlider :
+            sender == GpuShortcut ? GpuSetting :
+            sender == AdvancedShortcut ? JvmInput :
+            sender == JavaShortcut ? JavaTarget : BrowseJava;
+        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            if (!SettingsOverlay.IsVisible) return;
+            target.Focus();
+            target.BringIntoView();
+        }, Avalonia.Threading.DispatcherPriority.Loaded);
+    }
+
+    private void ShowRuntime()
+    {
+        _editingRelease = GameRelease.Choices[JavaTarget.SelectedIndex];
+        if (_javaDraft.TryGetValue(_editingRelease.Java, out var path)) SetJavaDraft(path);
+        else DetectRuntime();
     }
 
     private void SetJavaDraft(string? path)
     {
         _detection?.Cancel();
-        _javaDraft = path;
+        if (path == null) _javaDraft.Remove(_editingRelease.Java);
+        else _javaDraft[_editingRelease.Java] = path;
         JavaLocation.Text = path switch
         {
             null => "Looking for Java…",
@@ -79,7 +108,9 @@ public partial class MainWindow
         ToolTip.SetTip(JavaLocation, JavaLocation.Text);
     }
 
-    private async void AutoJava(object? sender, RoutedEventArgs e)
+    private void AutoJava(object? sender, RoutedEventArgs e) => DetectRuntime();
+
+    private async void DetectRuntime()
     {
         SetJavaDraft(null);
         using var search = new CancellationTokenSource();
@@ -135,12 +166,12 @@ public partial class MainWindow
 
     private void SaveSettings(object? sender, RoutedEventArgs e)
     {
-        var paths = new Dictionary<int, string>(_settings.JavaPaths);
-        if (_javaDraft == null) paths.Remove(_editingRelease.Java);
-        else paths[_editingRelease.Java] = _javaDraft;
         var draft = _settings with
         {
-            JavaPaths = paths,
+            JavaPaths = new(_javaDraft),
+            PreferDiscreteGpu = GpuSetting.IsChecked == true,
+            PauseNews = PauseNewsSetting.IsChecked == true,
+            AccentName = _accentDraft,
             RamMb = (int)Math.Round(RamSlider.Value * 1024),
             Jvm = JvmInput.Text?.Trim() ?? "",
             Game = GameInput.Text?.Trim() ?? "",
@@ -152,7 +183,10 @@ public partial class MainWindow
             bool startup = StartupSetting.IsChecked == true;
             draft.Save(_settingsFile, StartupSetting.IsEnabled && startup != _startup ? startup : null);
             bool trayChanged = draft.ToTray != _settings.ToTray;
+            bool newsChanged = draft.PauseNews != _settings.PauseNews;
             _settings = draft;
+            if (newsChanged) ConfigureNews();
+            UpdateQuickSettings();
             if (trayChanged) TrayPreferenceChanged?.Invoke(draft.ToTray);
             CancelSettings(sender, e);
         }
@@ -163,8 +197,8 @@ public partial class MainWindow
     private void CancelSettings(object? sender, RoutedEventArgs e)
     {
         _detection?.Cancel();
+        PreviewAccent(_settings.AccentName);
         SettingsOverlay.IsVisible = false;
-        Wardrobe.BrowserHost.IsVisible = true;
         SettingsButton.Focus();
     }
 

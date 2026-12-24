@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
 using CmlLib.Core;
@@ -17,14 +18,15 @@ public partial class MainWindow
 {
     private static readonly string GameRoot = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Redacted Client");
-    private static readonly string SelectionFile = Path.Combine(GameRoot, "selected-version.txt");
+    private string _selectionFile = "";
     private int _selected;
     private CancellationTokenSource? _launch;
+    private readonly GameGpuPreference _gameGpu = new();
     private TaskCompletionSource<bool>? _javaChoice;
 
     private void SetBusy(bool busy)
     {
-        PlayButton.IsVisible = VersionSelector.IsEnabled = !busy;
+        InstanceList.IsEnabled = !busy;
         InstallPanel.IsVisible = busy;
         if (!busy) InstallBar.IsIndeterminate = false;
     }
@@ -65,18 +67,106 @@ public partial class MainWindow
         finally { timer.Stop(); }
     }
 
-    private void InitializePlay()
+    private void InitializePlay(string? testRoot)
     {
+        _selectionFile = Path.Combine(testRoot ?? GameRoot, "selected-version.txt");
         try
         {
-            if (File.Exists(SelectionFile))
+            if (File.Exists(_selectionFile))
             {
-                string saved = File.ReadAllText(SelectionFile).Trim();
+                string saved = File.ReadAllText(_selectionFile).Trim();
                 _selected = Math.Max(0, Array.FindIndex(GameRelease.Choices, v => v.Id == saved));
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
-        UpdateSelection();
+        foreach (var release in GameRelease.Choices)
+        {
+            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,32") };
+            var button = new Button
+            {
+                Content = new StackPanel
+                {
+                    Orientation = Orientation.Horizontal, Spacing = 7,
+                    Children =
+                    {
+                        InstanceIcons.For(release),
+                        new TextBlock { Text = release.Id, VerticalAlignment = VerticalAlignment.Center,
+                            FontSize = 14, FontWeight = FontWeight.SemiBold }
+                    }
+                },
+                Padding = new Avalonia.Thickness(6, 9), BorderThickness = new Avalonia.Thickness(3, 0, 0, 0)
+            };
+            ToolTip.SetTip(button, $"Select Minecraft {release.Id} for server joins");
+            button.Click += (_, _) => SelectInstance(release);
+            var play = new Button
+            {
+                Content = new PathIcon { Width = 11, Height = 13, Data = Geometry.Parse("M0 0 L11 6.5 L0 13 Z") },
+                HorizontalContentAlignment = HorizontalAlignment.Center,
+                VerticalContentAlignment = VerticalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Stretch,
+                Padding = new Avalonia.Thickness(0), Foreground = Brushes.White
+            };
+            string label = $"Play Minecraft {release.Id}";
+            ToolTip.SetTip(play, label);
+            Avalonia.Automation.AutomationProperties.SetName(play, label);
+            play.Click += async (_, _) =>
+            {
+                if (_launch != null || _pending != null) return;
+                SelectInstance(release);
+                await LaunchAsync(null);
+            };
+            Grid.SetColumn(play, 1);
+            row.Children.Add(button);
+            row.Children.Add(play);
+            InstanceList.Children.Add(row);
+        }
+        RefreshInstances();
+    }
+
+    private void SelectInstance(GameRelease release)
+    {
+        int index = Array.IndexOf(GameRelease.Choices, release);
+        if (_launch != null || _selected == index) return;
+        _selected = index;
+        RefreshInstances();
+        LaunchStatus.Text = "";
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(_selectionFile)!);
+            File.WriteAllText(_selectionFile, release.Id);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            LaunchStatus.Text = "Instance selected for this session only.";
+        }
+    }
+
+    private void RefreshInstances()
+    {
+        for (int i = 0; i < InstanceList.Children.Count; i++)
+        {
+            var row = (Grid)InstanceList.Children[i];
+            var button = (Button)row.Children[0];
+            button.BorderBrush = i == _selected ? Accent.BrushFor("#FF353D") : Brushes.Transparent;
+            row.Background = i == _selected ? Accent.BrushFor("#452127") : Brush.Parse("#232327");
+            Avalonia.Automation.AutomationProperties.SetName(button,
+                $"Minecraft {GameRelease.Choices[i].Id}" + (i == _selected ? ", selected" : ""));
+        }
+        UpdateNameTags();
+        UpdateQuickSettings();
+    }
+
+    private void OpenGitHub(object? sender, RoutedEventArgs e) =>
+        OpenProjectPage(sender == AllReleases ? "/releases" : "");
+
+    private void OpenProjectPage(string path)
+    {
+        try
+        {
+            using var browser = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
+                $"https://github.com/{ReleaseNews.Repository}{path}") { UseShellExecute = true });
+        }
+        catch (Exception) { LaunchStatus.Text = "Could not open GitHub in your browser."; }
     }
 
     private void UpdateNameTags()
@@ -84,91 +174,18 @@ public partial class MainWindow
         PlayerName.GameFont = Wardrobe.TagName.GameFont = GameFont.Load(GameRoot, GameRelease.Choices[_selected].Id);
     }
 
-    private void UpdateSelection()
-    {
-        UpdateNameTags();
-        VersionLabel.Content = $"Minecraft {GameRelease.Choices[_selected].Id}";
-        Button[] rows = [VersionOne, VersionTwo];
-        for (int i = 0; i < rows.Length; i++)
-        {
-            rows[i].Content = $"Minecraft {GameRelease.Choices[i].Id}" + (i == _selected ? "     ✓" : "");
-            rows[i].Background = Brush.Parse(i == _selected ? "#A81B25" : "#26262C");
-            rows[i].Foreground = Brushes.White;
-        }
-    }
-
-    private void SelectVersion(int index)
-    {
-        _selected = index;
-        LaunchStatus.Text = "";
-        UpdateSelection();
-        try
-        {
-            Directory.CreateDirectory(GameRoot);
-            File.WriteAllText(SelectionFile, GameRelease.Choices[index].Id);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            LaunchStatus.Text = "Version selected for this session only.";
-        }
-    }
-
-    private void CycleVersion(object? sender, RoutedEventArgs e)
-    {
-        int step = (sender as Button)?.Tag?.ToString() == "-1" ? -1 : 1;
-        int size = GameRelease.Choices.Length;
-        SelectVersion((_selected + step + size) % size);
-    }
-
-    private void PickVersion(object? sender, RoutedEventArgs e)
-    {
-        SelectVersion(sender == VersionOne ? 0 : 1);
-        CloseVersions(sender, e);
-    }
-
-    private void OpenVersions(object? sender, RoutedEventArgs e)
-    {
-        PlayArea.IsVisible = false;
-        LaunchStatus.IsVisible = false;
-        VersionPanel.IsEnabled = VersionPanel.IsHitTestVisible = true;
-        VersionPanel.Opacity = 1;
-        (_selected == 0 ? VersionOne : VersionTwo).Focus();
-    }
-
-    private void CloseVersions(object? sender, RoutedEventArgs e)
-    {
-        VersionPanel.Opacity = 0;
-        VersionPanel.IsEnabled = VersionPanel.IsHitTestVisible = false;
-        PlayArea.IsVisible = LaunchStatus.IsVisible = true;
-        VersionLabel.Focus();
-    }
-
-    private void OnVersionKey(object? sender, KeyEventArgs e)
-    {
-        if (e.Key == Key.Escape && VersionPanel.IsEnabled)
-        {
-            CloseVersions(sender, e);
-            e.Handled = true;
-        }
-    }
-
     private void UseJava(object? sender, RoutedEventArgs e) => _javaChoice?.TrySetResult(true);
     private void DownloadJava(object? sender, RoutedEventArgs e) => _javaChoice?.TrySetResult(false);
 
-    private async void PlayClick(object? sender, RoutedEventArgs e) => await LaunchAsync(null);
+    private void CancelLaunch(object? sender, RoutedEventArgs e)
+    {
+        if (_launch != null) _launch.Cancel();
+        else if (InstallPanel.IsVisible) _pending?.Cancel();
+    }
 
     private async Task LaunchAsync(JavaServer? server)
     {
-        if (_launch != null)
-        {
-            if (server == null) _launch.Cancel();
-            return;
-        }
-        if (_pending != null)
-        {
-            if (server == null && InstallPanel.IsVisible) _pending.Cancel();
-            return;
-        }
+        if (_launch != null || _pending != null) return;
         var release = GameRelease.Choices[_selected];
         var settings = _settings;
         LaunchStatus.Text = "";
@@ -211,10 +228,10 @@ public partial class MainWindow
                 _javaChoice = new(TaskCreationOptions.RunContinuationsAsynchronously);
                 RuntimePath.Text = java;
                 RuntimePanel.IsVisible = true;
-                PlayArea.IsVisible = LaunchStatus.IsVisible = false;
+                LaunchProgress.IsVisible = LaunchStatus.IsVisible = false;
                 if (!await _javaChoice.Task.WaitAsync(ct)) java = null;
                 RuntimePanel.IsVisible = false;
-                PlayArea.IsVisible = LaunchStatus.IsVisible = true;
+                LaunchProgress.IsVisible = LaunchStatus.IsVisible = true;
             }
 
             ct.ThrowIfCancellationRequested();
@@ -255,15 +272,16 @@ public partial class MainWindow
                 GameLauncherName = "Redacted Client"
             };
             settings.Apply(options);
-            if (server != null) SetJoinTarget(options, release, server);
+            SetJoinTarget(options, release, server);
             if (java != null) options.JavaPath = java;
             using var process = await launcher.BuildProcessAsync(release.Id, options, ct);
             ct.ThrowIfCancellationRequested();
             if (_auth.Session?.Id != session.Id) return;
             SyncServers();
-            if (!process.Start()) throw new InvalidOperationException();
+            bool gpuConfigured = _gameGpu.Start(process, settings.PreferDiscreteGpu);
             LaunchStatus.Text = server == null ? $"Minecraft {release.Id} started." :
                 $"Minecraft {release.Id} started. Joining {server.Address}…";
+            if (!gpuConfigured) LaunchStatus.Text += " Windows GPU preference unavailable.";
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -274,7 +292,7 @@ public partial class MainWindow
             // Launch arguments can contain account tokens. Never display raw exceptions.
             LaunchStatus.Text = ex switch
             {
-                System.Net.Http.HttpRequestException => "Missing game or Java files need internet access. Reconnect and press Play.",
+                System.Net.Http.HttpRequestException => "Missing game or Java files need internet access. Reconnect and try again.",
                 UnauthorizedAccessException => "Check write access to the Redacted Client folder in AppData.",
                 IOException => "Check available disk space and close any running copy of the game.",
                 System.ComponentModel.Win32Exception => $"Couldn’t start Java {release.Java}. Check your runtime.",
@@ -286,14 +304,15 @@ public partial class MainWindow
             _launch = null;
             _javaChoice = null;
             RuntimePanel.IsVisible = false;
-            PlayArea.IsVisible = LaunchStatus.IsVisible = true;
+            LaunchProgress.IsVisible = LaunchStatus.IsVisible = true;
             SetBusy(false);
             LoginButton.IsEnabled = true;
         }
     }
 
-    internal static void SetJoinTarget(MLaunchOption options, GameRelease release, JavaServer server)
+    internal static void SetJoinTarget(MLaunchOption options, GameRelease release, JavaServer? server)
     {
+        if (server == null) return;
         // CmlLib combines host and port for Quick Play, but passes them separately on 1.8.
         options.ServerIp = release.Id != "1.8" && server.Host.Contains(':') ? $"[{server.Host}]" : server.Host;
         options.ServerPort = server.Port;

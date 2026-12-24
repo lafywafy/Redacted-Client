@@ -9,7 +9,8 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="LauncherChecks" />
-    <AvaloniaResource Include="Assets\**" Exclude="Assets\fallback.png" />
+    <AvaloniaResource Include="Assets\**" Exclude="Assets\fallback.png;Assets\diamond-sword.png" />
+    <EmbeddedResource Include="Assets\diamond-sword.png" LogicalName="diamond-sword.png" />
     <EmbeddedResource Include="Assets\fallback.png" LogicalName="fallback.png" />
   </ItemGroup>
 
@@ -26,11 +27,5 @@
     <PackageReference Include="DnsClient" Version="1.8.0" />
     <PackageReference Include="fNbt" Version="2.1.0" />
     <PackageReference Include="Microsoft.Identity.Client" Version="4.94.0" />
-    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" PrivateAssets="build;buildTransitive" />
   </ItemGroup>
-  <Target Name="UseWebViewCoreOnly" BeforeTargets="ResolveAssemblyReferences">
-    <ItemGroup>
-      <Reference Remove="@(Reference)" Condition="'%(Reference.Filename)' == 'Microsoft.Web.WebView2.Wpf' Or '%(Reference.Filename)' == 'Microsoft.Web.WebView2.WinForms'" />
-    </ItemGroup>
-  </Target>
 </Project>

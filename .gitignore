@@ -24,6 +24,8 @@ artifacts/
 *.snupkg
 
 # Authentication and secrets
+*.db
+*.db-*
 .env
 .env.*
 !.env.example

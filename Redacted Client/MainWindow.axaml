@@ -10,8 +10,9 @@
         WindowDecorations="BorderOnly"
         RequestedThemeVariant="Dark"
         Title="Redacted Client">
-    <Grid RowDefinitions="56,*" Background="Transparent" ClipToBounds="True"
-          PointerEntered="UpdateGlow" PointerMoved="UpdateGlow" PointerExited="HideGlow">
+    <Panel>
+    <Grid RowDefinitions="56,*" Background="Transparent" ClipToBounds="True" IsEnabled="{Binding !#SettingsOverlay.IsVisible}"
+          KeyDown="OnPageKey" PointerEntered="UpdateGlow" PointerMoved="UpdateGlow" PointerExited="HideGlow">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*" MaxWidth="240"/>
             <ColumnDefinition Width="3*"/>
@@ -31,20 +32,17 @@
                 </RadialGradientBrush>
             </Ellipse.Fill>
         </Ellipse>
-        <Border x:Name="TopBar" Grid.ColumnSpan="3" Background="#99141416" IsVisible="{Binding !#SocialPage.IsVisible}"
-                BorderBrush="#343438" BorderThickness="0,0,0,1">
-            <Grid ColumnDefinitions="32*,36*,32*">
+        <Border x:Name="TopBar" Grid.ColumnSpan="3">
+            <Grid ColumnDefinitions="35*,30*,35*">
                 <Border Grid.ColumnSpan="3" Background="Transparent" PointerPressed="DragHeader"/>
-                <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" Margin="14,0,12,0">
-                    <StackPanel Orientation="Horizontal" Spacing="9">
-                        <StackPanel Orientation="Horizontal" Spacing="4">
-                            <TextBlock Text="R" Background="Transparent" PointerPressed="OnBrandPress"
-                                       Foreground="#FF353D" FontSize="18" FontWeight="Bold"/>
-                            <TextBlock Text="E D A C T E D" Foreground="#FF353D" FontSize="18" FontWeight="Bold"/>
-                        </StackPanel>
-                        <TextBlock Text="Client" Foreground="#DFDFE4" FontSize="18" FontWeight="Medium"/>
-                    </StackPanel>
-                </Viewbox>
+                <Button x:Name="SettingsButton" Click="OpenSettings" Width="36" Height="34" Margin="10,0,0,0"
+                        HorizontalAlignment="Left" VerticalAlignment="Center" Padding="0"
+                        HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                        Background="Transparent" Foreground="#DFDFE4" BorderThickness="0" CornerRadius="5"
+                        ToolTip.Tip="Settings" AutomationProperties.Name="Settings">
+                    <PathIcon Width="19" Height="19"
+                              Data="M10 1H14L14.6 3.6L16.1 4.2L18.4 2.8L21.2 5.6L19.8 7.9L20.4 9.4L23 10V14L20.4 14.6L19.8 16.1L21.2 18.4L18.4 21.2L16.1 19.8L14.6 20.4L14 23H10L9.4 20.4L7.9 19.8L5.6 21.2L2.8 18.4L4.2 16.1L3.6 14.6L1 14V10L3.6 9.4L4.2 7.9L2.8 5.6L5.6 2.8L7.9 4.2L9.4 3.6Z M12 8A4 4 0 1 0 12 16A4 4 0 1 0 12 8Z"/>
+                </Button>
                 <Viewbox Grid.Column="1" StretchDirection="DownOnly" HorizontalAlignment="Center">
                     <StackPanel Orientation="Horizontal" Spacing="4">
                         <StackPanel.Styles>
@@ -57,11 +55,21 @@
                                 <Setter Property="CornerRadius" Value="6"/>
                             </Style>
                         </StackPanel.Styles>
-                        <Button x:Name="FriendsTab" Content="Friends" Click="OpenFriends"/>
-                        <Button x:Name="ChatsTab" Content="Chats" Click="OpenChats"/>
-                        <Button Content="Home"/>
-                        <Button x:Name="WardrobeTab" Content="Wardrobe" Click="OpenWardrobe"/>
-                        <Button x:Name="ShopTab" Content="Shop" Click="OpenShop"/>
+                        <Grid>
+                            <Button x:Name="WardrobeTab" Content="Wardrobe" Click="OpenWardrobe"/>
+                            <Border x:Name="WardrobeBar" Width="22" Height="3" CornerRadius="2" Background="#FF353D"
+                                    VerticalAlignment="Bottom" IsHitTestVisible="False" IsVisible="False"/>
+                        </Grid>
+                        <Grid>
+                            <Button x:Name="HomeTab" Content="Home" Click="CloseDetailPage"/>
+                            <Border x:Name="HomeBar" Width="22" Height="3" CornerRadius="2" Background="#FF353D"
+                                    VerticalAlignment="Bottom" IsHitTestVisible="False" IsVisible="True"/>
+                        </Grid>
+                        <Grid>
+                            <Button x:Name="ShopTab" Content="Shop" Click="OpenShop"/>
+                            <Border x:Name="ShopBar" Width="22" Height="3" CornerRadius="2" Background="#FF353D"
+                                    VerticalAlignment="Bottom" IsHitTestVisible="False" IsVisible="False"/>
+                        </Grid>
                     </StackPanel>
                 </Viewbox>
                 <Grid Grid.Column="2" ColumnDefinitions="*,Auto" Margin="8,0">
@@ -70,13 +78,23 @@
                             <TextBlock x:Name="AccountStatus" VerticalAlignment="Center"
                                        Margin="0,0,10,0" Foreground="#E8E8EC"/>
                             <Button x:Name="LoginButton" Click="OnLoginClick"
-                                    Background="#B51B20" Foreground="White" CornerRadius="6"
-                                    Padding="12,7" VerticalAlignment="Center" FontWeight="SemiBold"
-                                    Content="Log in with Microsoft"/>
+                                    Background="Transparent" Foreground="#E8E8EC" CornerRadius="5"
+                                    BorderThickness="0" Height="34" Padding="8,0" VerticalContentAlignment="Center">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Grid x:Name="MicrosoftIcon" ColumnDefinitions="7,7" RowDefinitions="7,7"
+                                          ColumnSpacing="1" RowSpacing="1" VerticalAlignment="Center">
+                                        <Border Background="#F25022"/>
+                                        <Border Grid.Column="1" Background="#7FBA00"/>
+                                        <Border Grid.Row="1" Background="#00A4EF"/>
+                                        <Border Grid.Row="1" Grid.Column="1" Background="#FFB900"/>
+                                    </Grid>
+                                    <TextBlock x:Name="LoginLabel" Text="Microsoft login" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
                         </StackPanel>
                     </Viewbox>
                     <Border x:Name="HomeControls" Grid.Column="1" VerticalAlignment="Center">
-                        <StackPanel Orientation="Horizontal" Margin="10,0,0,0">
+                        <StackPanel Orientation="Horizontal" Margin="4,0,0,0">
                             <StackPanel.Styles>
                                 <Style Selector="Button">
                                     <Setter Property="Width" Value="36"/>
@@ -107,12 +125,29 @@
                 </Grid>
             </Grid>
         </Border>
-        <Grid Grid.Row="1" Grid.Column="1" Margin="12" KeyDown="OnVersionKey" IsVisible="{Binding !#SocialPage.IsVisible}">
+        <Grid Grid.Row="1" Grid.Column="1" Margin="12" RowDefinitions="*,Auto" KeyDown="OnVersionKey" IsVisible="{Binding !#DetailPage.IsVisible}">
             <Viewbox StretchDirection="DownOnly" VerticalAlignment="Bottom">
-                <Grid Width="360" Height="248">
+                <StackPanel Width="260">
+                    <local:PlayerNameTag x:Name="PlayerName" Height="36"/>
+                    <Grid>
+                        <Ellipse Width="150" Height="18" VerticalAlignment="Bottom" Margin="0,0,0,10">
+                            <Ellipse.Fill>
+                                <RadialGradientBrush>
+                                    <GradientStop Color="#66B52323" Offset="0"/>
+                                    <GradientStop Color="#00B52323" Offset="1"/>
+                                </RadialGradientBrush>
+                            </Ellipse.Fill>
+                        </Ellipse>
+                        <local:PlayerPreview x:Name="Avatar" Width="240" Height="360" Idle="True"
+                                             Focusable="False" IsHitTestVisible="False" AutomationProperties.Name="Player preview"/>
+                    </Grid>
+                </StackPanel>
+            </Viewbox>
+            <Viewbox Grid.Row="1" StretchDirection="DownOnly">
+                <StackPanel Width="360">
+                    <TextBlock x:Name="LaunchStatus" MaxHeight="68" TextAlignment="Center"
+                               TextWrapping="Wrap" FontSize="13" Foreground="#C5C5CE"/>
                     <StackPanel x:Name="PlayArea" VerticalAlignment="Bottom" Margin="0,0,0,10" HorizontalAlignment="Center" Spacing="8">
-                        <TextBlock x:Name="TesterBadge" IsVisible="False" Text="TESTER  ·  OFFLINE"
-                                   HorizontalAlignment="Center" FontWeight="SemiBold" Foreground="#FF777D" FontSize="12"/>
                         <Button x:Name="PlayButton" Width="244" Height="64" CornerRadius="10"
                                 HorizontalAlignment="Center"
                                 Background="#CE1D28" Foreground="White" HorizontalContentAlignment="Center"
@@ -155,8 +190,10 @@
                             </Button>
                         </StackPanel>
                     </StackPanel>
-                    <TextBlock x:Name="LaunchStatus" VerticalAlignment="Top" Margin="0,20,0,0" Height="68" TextAlignment="Center"
-                               TextWrapping="Wrap" FontSize="13" Foreground="#C5C5CE"/>
+                </StackPanel>
+            </Viewbox>
+            <Viewbox Grid.RowSpan="2" StretchDirection="DownOnly">
+                <Grid Width="360" Height="248" Background="{x:Null}">
                     <Border x:Name="RuntimePanel" IsVisible="False" Background="#141416" CornerRadius="10"
                             BorderThickness="1" BorderBrush="#343438" Padding="16">
                         <StackPanel Spacing="8">
@@ -195,51 +232,9 @@
                 </Grid>
             </Viewbox>
         </Grid>
-        <Grid Grid.Row="1" Grid.Column="1" IsVisible="{Binding !#SocialPage.IsVisible}" VerticalAlignment="Top">
-        <Border Margin="12" Padding="14"
-                VerticalAlignment="Top" CornerRadius="6" Background="#EE201719"
-                x:Name="LoginNotice" IsVisible="False">
-            <TextBlock x:Name="LoginMessage" TextWrapping="Wrap" Foreground="#FFE2E2"/>
-        </Border>
-        </Grid>
-        <Border x:Name="LeftSidebar" Grid.Row="1" Grid.Column="0" Background="#99141416" IsVisible="{Binding !#SocialPage.IsVisible}"
-                BorderBrush="#343438" BorderThickness="0,0,1,0">
-            <Viewbox StretchDirection="DownOnly" VerticalAlignment="Center" Margin="6,12">
-                <StackPanel Width="216" Spacing="10">
-                    <local:PlayerNameTag x:Name="PlayerName" Height="36"/>
-                    <local:PlayerPreview x:Name="Avatar" Width="216" Height="324" Cursor="Hand"
-                                         AutomationProperties.Name="Player preview. Drag or use arrow keys to rotate."/>
-                    <TextBlock Text="↔  Drag to rotate" HorizontalAlignment="Center"
-                               Foreground="#A5A5AD" FontSize="15"/>
-                </StackPanel>
-            </Viewbox>
-        </Border>
-        <Grid x:Name="RightSidebar" Grid.Row="1" Grid.Column="2" RowDefinitions="*,14,*"
-              Margin="0,14,14,14" IsVisible="{Binding !#SocialPage.IsVisible}">
-            <Border x:Name="UpperPanel" Background="#99141416" Padding="12"
-                    BorderBrush="#343438" BorderThickness="1" CornerRadius="8">
-                <Grid RowDefinitions="Auto,Auto,Auto,*">
-                    <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding !#SocialPage.IsVisible}">
-                        <TextBlock Text="Friends" FontSize="17" FontWeight="SemiBold"/>
-                        <TextBlock x:Name="LocalCount" Grid.Column="1" VerticalAlignment="Center"
-                                   Foreground="#B4B4BD"/>
-                    </Grid>
-                    <Grid Grid.Row="1" x:Name="AddPlayerForm" IsVisible="False"
-                          ColumnDefinitions="*,Auto" Margin="0,10,0,0">
-                        <TextBox x:Name="PlayerInput" PlaceholderText="Username" MinWidth="0"
-                                 KeyDown="OnPlayerKey" AutomationProperties.Name="Friend username"/>
-                        <Button Grid.Column="1" Content="+" Margin="6,0,0,0" FontSize="18"
-                                Background="#B51B20" Foreground="White" VerticalAlignment="Stretch"
-                                Padding="10,0" Click="OnAddPlayer" AutomationProperties.Name="Add friend"/>
-                    </Grid>
-                    <TextBlock Grid.Row="2" x:Name="LocalHint" Margin="0,8,0,0" TextWrapping="Wrap"
-                               FontSize="13" Foreground="#B4B4BD" Text="Log in to see your launcher friends."/>
-                    <ScrollViewer Grid.Row="3" HorizontalScrollBarVisibility="Disabled">
-                        <StackPanel x:Name="LocalRows" Spacing="3" Margin="0,0,14,0"/>
-                    </ScrollViewer>
-                </Grid>
-            </Border>
-            <Border x:Name="LowerPanel" Grid.Row="2" Background="#99141416" Padding="12"
+        <Grid x:Name="RightSidebar" Grid.Row="1" Grid.Column="2"
+              Margin="0,14,14,14" IsVisible="{Binding !#DetailPage.IsVisible}">
+            <Border x:Name="ServerPanel" Background="#99141416" Padding="12"
                     BorderBrush="#343438" BorderThickness="1" CornerRadius="8">
                 <Grid RowDefinitions="Auto,Auto,*">
                     <Grid ColumnDefinitions="*,Auto,Auto">
@@ -274,111 +269,83 @@
                 </Grid>
             </Border>
         </Grid>
-        <Border x:Name="SocialPage" Grid.RowSpan="2" Grid.ColumnSpan="3" Margin="14"
+        <Border x:Name="DetailPage" Grid.Row="1" Grid.ColumnSpan="3" Margin="14"
                 Background="#99141416" BorderBrush="#343438" BorderThickness="1" CornerRadius="8"
-                IsVisible="False" KeyDown="OnSocialKey">
-            <Grid RowDefinitions="Auto,*">
-                <Border BorderBrush="#343438" BorderThickness="0,0,0,1" Padding="20,14">
-                    <Grid ColumnDefinitions="*,Auto,Auto">
-                        <Border Grid.ColumnSpan="3" Background="Transparent" PointerPressed="DragHeader"/>
-                        <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center" IsHitTestVisible="False">
-                            <Border Width="4" Height="22" Background="#EF303B" CornerRadius="2"/>
-                            <TextBlock x:Name="SocialTitle" Text="Friends" FontSize="22" FontWeight="SemiBold"/>
-                            <TextBlock Text="{Binding #LocalCount.Text}" IsVisible="{Binding #FriendsBody.IsVisible}"
-                                       Foreground="#B4B4BD" VerticalAlignment="Center"/>
-                        </StackPanel>
-                        <Button Grid.Column="1" x:Name="BackHome" Content="←  Home" Click="CloseSocialPage"
-                                Background="#252529" CornerRadius="6" Padding="14,7" ToolTip.Tip="Back to Home (Esc)"/>
-                        <Border x:Name="PageControls" Grid.Column="2" VerticalAlignment="Center"/>
-                    </Grid>
-                </Border>
-                <TextBlock x:Name="ShopMessage" Grid.RowSpan="2" IsVisible="False"
+                IsVisible="False">
+            <Grid>
+                <TextBlock x:Name="ShopMessage" IsVisible="False"
                            Text="Come back later" FontSize="26" FontWeight="SemiBold"
                            HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                <Grid x:Name="ChatsContent" Grid.Row="1" IsVisible="False">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" MaxWidth="280" MinWidth="135"/>
-                        <ColumnDefinition Width="2.6*"/>
-                    </Grid.ColumnDefinitions>
-                    <Border Background="#85141416" BorderBrush="#343438" BorderThickness="0,0,1,0">
-                        <Grid RowDefinitions="Auto,*">
-                            <Grid ColumnDefinitions="*,Auto" Margin="18,16,18,12">
-                                <TextBlock Text="Friends" FontSize="16" FontWeight="SemiBold"/>
-                                <TextBlock Grid.Column="1" Text="{Binding #LocalCount.Text}" Foreground="#B4B4BD" VerticalAlignment="Center"/>
-                            </Grid>
-                            <ListBox Grid.Row="1" x:Name="ChatFriends" Margin="6,0,6,8" Background="Transparent"
-                                     BorderThickness="0" SelectionChanged="OnChatSelected" AutomationProperties.Name="Conversations"
-                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-                                <ListBox.Styles>
-                                    <Style Selector="ListBoxItem">
-                                        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-                                        <Setter Property="Padding" Value="10,8"/>
-                                        <Setter Property="CornerRadius" Value="6"/>
-                                    </Style>
-                                    <Style Selector="ListBoxItem:selected">
-                                        <Setter Property="Background" Value="#552125"/>
-                                    </Style>
-                                </ListBox.Styles>
-                                <ListBox.ItemTemplate>
-                                    <DataTemplate x:DataType="local:Contact">
-                                        <Grid ColumnDefinitions="Auto,*">
-                                            <Border Width="30" Height="30" Background="{Binding Color}" CornerRadius="6">
-                                                <TextBlock Text="{Binding Initial}" FontWeight="Bold" HorizontalAlignment="Center"
-                                                           VerticalAlignment="Center" Foreground="White"/>
-                                            </Border>
-                                            <TextBlock Grid.Column="1" Margin="10,0,0,0" Text="{Binding Name}"
-                                                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-                                        </Grid>
-                                    </DataTemplate>
-                                </ListBox.ItemTemplate>
-                            </ListBox>
-                            <TextBlock Grid.Row="1" x:Name="NoChatFriends" Margin="18,4" TextWrapping="Wrap" Foreground="#B4B4BD"/>
-                        </Grid>
-                    </Border>
-                    <StackPanel Grid.Column="1" x:Name="ChatEmpty" VerticalAlignment="Center" Spacing="14" Margin="16">
-                        <PathIcon Width="52" Height="44" Foreground="#FF434B"
-                                  Data="M 0,0 H 26 V 17 H 11 L 5,22 V 17 H 0 Z M 4,5 V 7 H 22 V 5 Z M 4,10 V 12 H 16 V 10 Z"/>
-                        <TextBlock x:Name="ChatPrompt" FontSize="16" TextAlignment="Center" TextWrapping="Wrap"/>
-                    </StackPanel>
-                    <Grid Grid.Column="1" x:Name="ChatThread" RowDefinitions="Auto,*,Auto" IsVisible="False">
-                        <Border Padding="18,14" BorderBrush="#343438" BorderThickness="0,0,0,1">
-                            <Grid ColumnDefinitions="*,Auto">
-                                <TextBlock x:Name="ChatName" FontSize="17" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                                <TextBlock Text="TESTER" Grid.Column="1" Foreground="#FF777D" FontSize="11"
-                                           IsVisible="{Binding #TesterBadge.IsVisible}" VerticalAlignment="Center"/>
+                <local:WardrobeView x:Name="Wardrobe" IsVisible="False"/>
+            </Grid>
+        </Border>
+        <Grid Grid.Row="1" Grid.Column="1" VerticalAlignment="Top">
+        <Border Margin="12" Padding="14"
+                VerticalAlignment="Top" CornerRadius="6" Background="#EE201719"
+                x:Name="LoginNotice" IsVisible="False">
+            <TextBlock x:Name="LoginMessage" TextWrapping="Wrap" Foreground="#FFE2E2"/>
+        </Border>
+        </Grid>
+    </Grid>
+    <Grid x:Name="SettingsOverlay" IsVisible="False" Background="#99000000" KeyDown="SettingsKey" Margin="0">
+        <Border Background="#161619" BorderBrush="#343438" BorderThickness="1" CornerRadius="16"
+                MaxWidth="476" MaxHeight="610" Margin="16" Padding="22,18" VerticalAlignment="Center">
+            <Grid RowDefinitions="Auto,*,Auto,Auto">
+                <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,14">
+                    <TextBlock Text="Settings" FontSize="21" FontWeight="SemiBold"/>
+                    <TextBlock Grid.Column="1" x:Name="SettingsVersion" VerticalAlignment="Center" Foreground="#A9A9B2"/>
+                </Grid>
+                <ScrollViewer Grid.Row="1" x:Name="SettingsScroll" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Spacing="12" Margin="0,0,8,0">
+                        <TextBlock x:Name="JavaHeading" FontWeight="SemiBold"/>
+                        <Border Background="#222227" CornerRadius="8" Padding="10,2,2,2">
+                            <Grid ColumnDefinitions="*,Auto,Auto">
+                                <TextBlock x:Name="JavaLocation" VerticalAlignment="Center" FontSize="12"
+                                           Foreground="#D7D7DD" TextTrimming="CharacterEllipsis"/>
+                                <Button Grid.Column="1" x:Name="BrowseJava" Click="ChooseJava" Background="Transparent"
+                                        ToolTip.Tip="Choose javaw.exe or java.exe" AutomationProperties.Name="Choose Java">
+                                    <PathIcon Width="16" Height="14" Data="M0 2H8L11 5H22V9H20V7H10L7 4H2V16L5 10H24L20 21H0Z"/>
+                                </Button>
+                                <Button Grid.Column="2" Click="ClearJava" Content="×" FontSize="17" Background="Transparent"
+                                        ToolTip.Tip="Clear path and use managed Java" AutomationProperties.Name="Clear Java path"/>
                             </Grid>
                         </Border>
-                        <ScrollViewer Grid.Row="1" x:Name="ChatScroll" HorizontalScrollBarVisibility="Disabled">
-                            <StackPanel x:Name="ChatMessages" Margin="18,16" Spacing="10"/>
-                        </ScrollViewer>
-                        <TextBlock x:Name="NoMessages" Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                   Foreground="#B4B4BD" Text="No messages yet"/>
-                        <Grid x:Name="SampleComposer" Grid.Row="2" ColumnDefinitions="*,Auto" Margin="16,8,16,16">
-                            <TextBox x:Name="ChatInput" PlaceholderText="Test message (local only)" MaxLength="512"
-                                     MinWidth="0" KeyDown="OnChatKey"/>
-                            <Button Grid.Column="1" Click="SendSample" Content="Send" Background="#B51B20"
-                                    Foreground="White" Margin="8,0,0,0" VerticalAlignment="Stretch"/>
+                        <Button x:Name="DetectJava" Content="Detect automatically" HorizontalAlignment="Left"
+                                Background="Transparent" Padding="0" FontSize="12" Foreground="#FF7379" Click="AutoJava"/>
+                        <Grid ColumnDefinitions="*,Auto" Margin="0,4,0,0">
+                            <TextBlock Text="Allocated RAM" FontWeight="SemiBold"/>
+                            <TextBlock Grid.Column="1" x:Name="RamLabel" Foreground="#FF7379" FontWeight="SemiBold"/>
                         </Grid>
-                    </Grid>
-                </Grid>
-                <local:WardrobeView x:Name="Wardrobe" Grid.Row="1" IsVisible="False"/>
-                <Grid Grid.Row="1" x:Name="FriendsBody" IsVisible="False">
-                <Border x:Name="FriendsContent" MaxWidth="680" Margin="24,16"
-                        IsVisible="{Binding #AddPlayerForm.IsVisible}"/>
-                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"
-                            Margin="22" MaxWidth="420" Spacing="14" IsVisible="{Binding !#AddPlayerForm.IsVisible}">
-                    <PathIcon Width="54" Height="42" Foreground="#FF434B"
-                              Data="M 4,0 H 12 V 8 H 4 Z M 16,2 H 22 V 8 H 16 Z M 0,18 V 12 H 3 V 10 H 13 V 12 H 16 V 18 Z M 16,10 H 22 V 12 H 25 V 18 H 18 V 11 H 16 Z"/>
-                    <TextBlock Text="{Binding #LocalHint.Text}" FontSize="17" TextAlignment="Center" TextWrapping="Wrap"/>
-                    <Button x:Name="FriendsLogin" IsVisible="{Binding !#TesterBadge.IsVisible}"
-                            Content="{Binding #LoginButton.Content}" Click="OnLoginClick" HorizontalAlignment="Center"
-                            IsEnabled="{Binding #LoginButton.IsEnabled}" Background="#B51B20" Foreground="White"
-                            CornerRadius="6" Padding="18,9" FontWeight="SemiBold"/>
-                    <TextBlock Text="{Binding #LoginMessage.Text}" IsVisible="{Binding #LoginNotice.IsVisible}"
-                               Foreground="#FFA1A6" TextWrapping="Wrap" TextAlignment="Center"/>
+                        <Slider x:Name="RamSlider" Minimum="1" Maximum="16" TickFrequency="0.5" SmallChange="0.5"
+                                LargeChange="1" IsSnapToTickEnabled="True" AutomationProperties.Name="Allocated RAM in GB"/>
+                        <Expander x:Name="AdvancedSettings" Header="Advanced launch options" HorizontalAlignment="Stretch"
+                                  HorizontalContentAlignment="Stretch">
+                            <StackPanel Spacing="7">
+                                <TextBlock Text="JVM arguments"/>
+                                <TextBox x:Name="JvmInput" PlaceholderText="-Dfile.encoding=UTF-8"/>
+                                <TextBlock Text="Game arguments"/>
+                                <TextBox x:Name="GameInput" PlaceholderText="--width 1280 --height 720"/>
+                                <TextBlock Text="Pre-launch command"/>
+                                <TextBox x:Name="BeforeInput" PlaceholderText="Windows command (optional)"/>
+                                <TextBlock Foreground="#B6B6BE" FontSize="12" TextWrapping="Wrap"
+                                           Text="Only use commands you trust. The command runs in the game folder before each launch. A nonzero exit code stops the launch."/>
+                            </StackPanel>
+                        </Expander>
+                        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" RowSpacing="6">
+                            <TextBlock Text="Close to system tray" VerticalAlignment="Center"/>
+                            <ToggleSwitch Grid.Column="1" x:Name="TraySetting" OnContent="" OffContent="" AutomationProperties.Name="Close to system tray"/>
+                            <TextBlock Grid.Row="1" Text="Start with Windows" VerticalAlignment="Center"/>
+                            <ToggleSwitch Grid.Row="1" Grid.Column="1" x:Name="StartupSetting" OnContent="" OffContent="" AutomationProperties.Name="Start with Windows"/>
+                        </Grid>
+                    </StackPanel>
+                </ScrollViewer>
+                <TextBlock Grid.Row="2" x:Name="SettingsError" Foreground="#FF858A" TextWrapping="Wrap" FontSize="12"/>
+                <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,16,0,0">
+                    <Button x:Name="DiscardSettingsButton" Content="Cancel" Click="CancelSettings" CornerRadius="7" Background="Transparent" Padding="16,9"/>
+                    <Button x:Name="SaveSettingsButton" Content="Save changes" Click="SaveSettings" CornerRadius="7" Background="#CE1D28" Foreground="White" Padding="16,9"/>
                 </StackPanel>
-                </Grid>
             </Grid>
         </Border>
     </Grid>
+    </Panel>
 </Window>

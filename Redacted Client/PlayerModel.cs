@@ -15,11 +15,18 @@ internal sealed class PlayerModel
     public int[]? Belt, Boots, Pack, Hat;
     private double _sin, _cos;
 
-    public void Draw(double angle)
+    private double _breath, _look, _swing, _tilt;
+
+    public void Draw(double angle, double? seconds = null)
     {
         Array.Clear(Pixels);
         Array.Fill(_depth, double.NegativeInfinity);
         (_sin, _cos) = Math.SinCos(angle);
+        double t = seconds ?? 0;
+        _breath = .15 * Math.Sin(1.85 * t);
+        _look = seconds.HasValue ? .17 + .105 * Math.Sin(.84 * t) + .04 * Math.Sin(1.53 * t) : 0;
+        _swing = .052 * Math.Sin(1.85 * t + .5) * (seconds.HasValue ? 1 : 0);
+        _tilt = seconds.HasValue ? .075 + .025 * Math.Sin(1.85 * t) : 0;
         bool legacy = Skin.Length == 64 * 32;
         int arm = Slim && !legacy ? 3 : 4;
         Part(0, 0, 8, 8, 8, 0, 0, 32, 0);
@@ -43,7 +50,7 @@ internal sealed class PlayerModel
             bool mirror = legacy && v == 48;
             Box(Skin, x, y, w, h, d, mirror ? (y == 8 ? 40 : 0) : u, mirror ? 16 : v, 0, mirror);
             if (!legacy || y == 0)
-                Box(Skin, x, y, w, h, d, outerU, outerV, y == 0 ? .5 : .22, false);
+                Box(Skin, x, y, w, h, d, outerU, outerV, y == 0 ? .55 : .32, false);
         }
     }
 
@@ -52,13 +59,29 @@ internal sealed class PlayerModel
     private void Box(int[] texture, double cx, int y, int w, int h, int d, int u, int v,
         double pad, bool mirror, bool cape = false, double offset = 0)
     {
+        bool arm = y == 8 && cx != 0;
+        double side = Math.Sign(cx);
+        var (sn, cs) = Math.SinCos(y == 0 ? _look : arm ? side * _swing : 0);
+        var (roll, upright) = Math.SinCos(arm ? side * _tilt : 0);
         Vertex Project(double x, double dy, double z)
         {
             x = cx + (mirror ? -x : x);
             z += offset;
             if (cape) z -= 2.85 + dy * .16;
+            double height = y + dy;
+            if (arm)
+            {
+                double local = x - cx, down = dy - 2;
+                x = cx + local * upright + down * roll;
+                down = down * upright - local * roll;
+                height = 10 + down * cs - z * sn;
+                z = down * sn + z * cs;
+            }
+            if (y == 0) (x, z) = (x * cs + z * sn, z * cs - x * sn);
+            // Anchor breathing at the hips so the feet stay planted.
+            height -= _breath * Math.Clamp((20 - height) / 12, 0, 1);
             double depth = z * _cos - x * _sin;
-            return new Vertex(120 + 10 * (x * _cos + z * _sin), 20 + 10 * (y + dy + depth * .14), depth);
+            return new Vertex(120 + 10 * (x * _cos + z * _sin), 20 + 10 * (height + depth * .14), depth);
         }
 
         double a = w * .5 + pad, b = d * .5 + pad;
@@ -68,17 +91,42 @@ internal sealed class PlayerModel
         var br = Project(a, -pad, -b);
         var frontBottom = Project(-a, h + pad, b);
         var backBottom = Project(a, h + pad, -b);
-        Face(bl, br, fl, u + d, v, w, d, 1);
-        if (_cos > 0) Face(fl, fr, frontBottom, u + d, v + d, w, h, .96);
-        else Face(br, bl, backBottom, u + 2 * d + w, v + d, w, h, .94);
+        Face(bl, br, fl, u + d, v, w, d, 1, Project(-a, 0, -b));
+        if (_cos > 0) Face(fl, fr, frontBottom, u + d, v + d, w, h, .96, Project(-a, -pad, b - pad));
+        else Face(br, bl, backBottom, u + 2 * d + w, v + d, w, h, .94, Project(a, -pad, -b + pad));
         if ((mirror ? -_sin : _sin) > 0)
-            Face(bl, fl, Project(-a, h + pad, -b), u, v + d, d, h, .78);
-        else Face(fr, br, Project(a, h + pad, b), u + d + w, v + d, d, h, .81);
+            Face(bl, fl, Project(-a, h + pad, -b), u, v + d, d, h, .73, Project(-a + pad, -pad, -b));
+        else Face(fr, br, Project(a, h + pad, b), u + d + w, v + d, d, h, .74, Project(a - pad, -pad, b));
 
         // Invert the projected face basis to sample each texel without smoothing.
-        void Face(Vertex p, Vertex q, Vertex r, int tx, int ty, int tw, int th, double light)
+        void Face(Vertex p, Vertex q, Vertex r, int tx, int ty, int tw, int th, double light, Vertex? inset = null)
         {
             double ax = q.X - p.X, ay = q.Y - p.Y, bx = r.X - p.X, by = r.Y - p.Y;
+            // Bridge exposed outer-layer pixel edges back to the underlying skin.
+            if (pad > 0 && texture == Skin && inset is Vertex inner)
+            {
+                Vertex At(int col, int row) => new(
+                    p.X + ax * col / tw + bx * row / th,
+                    p.Y + ay * col / tw + by * row / th,
+                    p.Z + (q.Z - p.Z) * col / tw + (r.Z - p.Z) * row / th);
+                bool Empty(int col, int row) => col < 0 || row < 0 || col >= tw || row >= th ||
+                    (texture[(ty + row) * 64 + tx + col] >> 24) == 0;
+                for (int row = 0; row < th; row++)
+                for (int col = 0; col < tw; col++)
+                {
+                    if (Empty(col, row)) continue;
+                    void Edge(Vertex start, Vertex end)
+                    {
+                        var bottomEdge = new Vertex(start.X + inner.X - p.X, start.Y + inner.Y - p.Y,
+                            start.Z + inner.Z - p.Z);
+                        Face(start, end, bottomEdge, tx + col, ty + row, 1, 1, light * .69);
+                    }
+                    if (Empty(col - 1, row)) Edge(At(col, row), At(col, row + 1));
+                    if (Empty(col + 1, row)) Edge(At(col + 1, row), At(col + 1, row + 1));
+                    if (Empty(col, row - 1)) Edge(At(col, row), At(col + 1, row));
+                    if (Empty(col, row + 1)) Edge(At(col, row + 1), At(col + 1, row + 1));
+                }
+            }
             double det = ax * by - ay * bx;
             if (Math.Abs(det) < .001) return;
             int left = Math.Max(0, (int)(p.X + Math.Min(0, ax) + Math.Min(0, bx)));

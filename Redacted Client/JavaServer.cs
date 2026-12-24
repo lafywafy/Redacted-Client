@@ -10,12 +10,17 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+using DnsClient;
 
 namespace Redacted_Client;
 
 internal sealed record JavaServer(string Host, int Port, string Name)
 {
     private const int DefaultPort = 25565;
+    private static readonly Lazy<LookupClient> Resolver = new(() => new LookupClient(new LookupClientOptions
+    {
+        Timeout = TimeSpan.FromSeconds(2), Retries = 0, UseCache = true
+    }));
     internal string Address => (Host.Contains(':') ? $"[{Host}]" : Host)
         + (Port == DefaultPort ? "" : $":{Port}");
 
@@ -49,10 +54,31 @@ internal sealed record JavaServer(string Host, int Port, string Name)
     internal async Task<ServerStatus> QueryAsync(CancellationToken cancellation)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
-        timeout.CancelAfter(TimeSpan.FromSeconds(6));
+        timeout.CancelAfter(TimeSpan.FromSeconds(9));
         var ct = timeout.Token;
+        if (Port == DefaultPort && !IPAddress.TryParse(Host, out _))
+        {
+            try
+            {
+                var result = await Resolver.Value.QueryAsync("_minecraft._tcp." + Host, QueryType.SRV,
+                    cancellationToken: ct).ConfigureAwait(false);
+                foreach (var record in result.Answers.SrvRecords().OrderBy(x => x.Priority).ThenByDescending(x => x.Weight))
+                {
+                    var target = record.Target.Value.TrimEnd('.');
+                    if (target.Length == 0 || record.Port == 0) continue;
+                    try { return await PingAsync(target, record.Port, ct).ConfigureAwait(false); }
+                    catch (Exception ex) when (ex is SocketException or IOException or InvalidDataException or JsonException) { }
+                }
+            }
+            catch (Exception ex) when (ex is DnsResponseException or SocketException or ArgumentException) { }
+        }
+        return await PingAsync(Host, Port, ct).ConfigureAwait(false);
+    }
+
+    private async Task<ServerStatus> PingAsync(string endpoint, int port, CancellationToken ct)
+    {
         using var client = new TcpClient();
-        await client.ConnectAsync(Host, Port, ct).ConfigureAwait(false);
+        await client.ConnectAsync(endpoint, port, ct).ConfigureAwait(false);
         using var stream = client.GetStream();
         using var handshake = new MemoryStream();
         handshake.WriteByte(0);
@@ -60,8 +86,8 @@ internal sealed record JavaServer(string Host, int Port, string Name)
         byte[] address = Encoding.UTF8.GetBytes(Host);
         WriteInt(handshake, address.Length);
         handshake.Write(address);
-        handshake.WriteByte((byte)(Port >> 8));
-        handshake.WriteByte((byte)Port);
+        handshake.WriteByte((byte)(port >> 8));
+        handshake.WriteByte((byte)port);
         handshake.WriteByte(1);
         using var packet = new MemoryStream();
         WriteInt(packet, (int)handshake.Length);

@@ -10,8 +10,10 @@
     <EmbeddedResource Include="../Redacted Client/Assets/fallback.png" LogicalName="fallback.png" />
     <PackageReference Include="SkiaSharp" Version="3.119.4"/>
     <Compile Include="../Redacted Client/JavaServer.cs" Link="JavaServer.cs" />
+    <PackageReference Include="DnsClient" Version="1.8.0" />
+    <PackageReference Include="fNbt" Version="2.1.0" />
     <Compile Include="../Redacted Client/ServerStore.cs" Link="ServerStore.cs" />
-    <Compile Include="../Redacted Client/LocalFriends.cs" Link="LocalFriends.cs" />
+    <Compile Include="../Redacted Client/InstanceServers.cs" Link="InstanceServers.cs" />
     <Compile Include="../Redacted Client/PlayerModel.cs" Link="PlayerModel.cs" />
     <Compile Include="../Redacted Client/MinecraftAuth.cs" Link="MinecraftAuth.cs" />
     <PackageReference Include="Microsoft.Identity.Client" Version="4.94.0" />

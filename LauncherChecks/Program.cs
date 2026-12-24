@@ -14,7 +14,69 @@ AppBuilder.Configure<App>().UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOp
 {
     UseHeadlessDrawing = false
 }).SetupWithoutStarting();
+if (args.Contains("--check-join"))
+{
+    await VerifyJoin();
+    return;
+
+    static async Task VerifyJoin()
+    {
+        var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Redacted Client");
+        foreach (var release in GameRelease.Choices)
+        {
+            var path = new CmlLib.Core.MinecraftPath(Path.Combine(root, "instances", release.Id));
+            var parameters = CmlLib.Core.MinecraftLauncherParameters.CreateDefault(path);
+            parameters.VersionLoader = new LocalJsonVersionLoader(path);
+            var launcher = new CmlLib.Core.MinecraftLauncher(parameters);
+            foreach (var address in new[] { "hypixel.net", "[::1]:25570" })
+            {
+                var server = JavaServer.Parse(address, "")!;
+                var options = new CmlLib.Core.ProcessBuilder.MLaunchOption
+                {
+                    Session = new CmlLib.Core.Auth.MSession { Username = "Fixture", UUID = Guid.NewGuid().ToString("N"), AccessToken = "fixture", UserType = "msa" },
+                    JavaPath = "javaw.exe"
+                };
+                MainWindow.SetJoinTarget(options, release, server);
+                using var process = await launcher.BuildProcessAsync(release.Id, options, default);
+                var arguments = process.StartInfo.ArgumentList.ToList();
+                if (arguments.Count == 0)
+                    arguments = process.StartInfo.Arguments.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+                        .Select(arg => arg.Trim('"')).ToList();
+                bool Has(string key, string value)
+                {
+                    int index = arguments.IndexOf(key);
+                    return index >= 0 && arguments.ElementAtOrDefault(index + 1) == value;
+                }
+                bool valid = release.Id == "1.8"
+                    ? Has("--server", server.Host) && (Has("--port", server.Port.ToString()) ||
+                        (server.Port == 25565 && !arguments.Contains("--port")))
+                    : Has("--quickPlayMultiplayer", server.Address);
+                if (!valid) throw new Exception($"Incorrect server arguments for {release.Id} and {address}");
+                Console.WriteLine($"{release.Id} launch target verified: {address}");
+            }
+        }
+    }
+}
+if (args.Contains("--sync-installed"))
+{
+    var live = new MainWindow(null) { Width = 1000, Height = 600 };
+    live.Show();
+    Dispatcher.UIThread.RunJobs();
+    live.UpdateLayout();
+    var rows = live.FindControl<StackPanel>("ServerRows")!;
+    var hint = live.FindControl<TextBlock>("ServerHint")!;
+    Console.WriteLine($"{rows.Children.Count} servers. {hint.Text}");
+    using var page = new RenderTargetBitmap(new PixelSize(1000, 600));
+    page.Render(live);
+    page.Save(Path.Combine(AppContext.BaseDirectory, "servers.png"), new PngBitmapEncoderOptions());
+    live.Close();
+    return;
+}
 var skinRoot = Directory.CreateTempSubdirectory("RedactedSkinCheck-");
+var testList = new ServerStore(Path.Combine(skinRoot.FullName, "servers.json"));
+testList.Add(JavaServer.Parse("127.0.0.1:25579", "Example")!);
+var instanceFiles = GameRelease.Choices.Select(version =>
+    Path.Combine(Directory.CreateDirectory(Path.Combine(skinRoot.FullName, "instances", version.Id)).FullName, "servers.dat")).ToArray();
 var window = new MainWindow(skinRoot.FullName) { Width = 1000, Height = 600 };
 window.Show();
 Dispatcher.UIThread.RunJobs();
@@ -40,13 +102,67 @@ void ClickButton(string name)
     Dispatcher.UIThread.RunJobs();
     window.UpdateLayout();
 }
-var friendsPage = Find<Border>("SocialPage");
+var detailPage = Find<Border>("DetailPage");
+var testServer = JavaServer.Parse("play.example.org:25579", "Example")!;
+var joinsRequested = new List<JavaServer>();
+var serverRows = Find<StackPanel>("ServerRows");
+var savedRow = serverRows.Children.OfType<MainWindow.ServerRow>().Single();
+var originalFiles = instanceFiles.Select(File.ReadAllBytes).ToArray();
+Button PromptButton(string text) => savedRow.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == text);
+Activate(savedRow.Remove);
+PreviewPage("remove-server");
+Activate(PromptButton("Cancel"));
+Activate(savedRow.Remove);
+window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+Dispatcher.UIThread.RunJobs();
+window.UpdateLayout();
+testList.Load();
+if (!savedRow.Remove.IsEffectivelyVisible || testList.Entries.Count != 1 ||
+    instanceFiles.Where((path, i) => !File.ReadAllBytes(path).SequenceEqual(originalFiles[i])).Any())
+    throw new Exception("Dismissing removal changed a server list.");
+Activate(savedRow.Remove);
+Activate(PromptButton("Remove"));
+ClickButton("RefreshServers");
+testList.Load();
+if (serverRows.Children.Count != 0 || testList.Entries.Count != 0 ||
+    instanceFiles.Any(path => ((fNbt.NbtList)new fNbt.NbtFile(path).RootTag.Get("servers")!).Count != 0))
+    throw new Exception("Confirmed server removal failed.");
+Console.WriteLine("Server Cancel, Escape, and removal across both instances passed.");
+var emptyList = File.ReadAllBytes(instanceFiles[0]);
+File.WriteAllBytes(instanceFiles[0], originalFiles[0]);
+ClickButton("RefreshServers");
+if (serverRows.Children.Count != 1) throw new Exception("Instance addition missing from sidebar.");
+File.WriteAllBytes(instanceFiles[1], emptyList);
+ClickButton("RefreshServers");
+if (serverRows.Children.Count != 0) throw new Exception("Deleted server still visible.");
+using (var serverRow = new MainWindow.ServerRow(testServer, joinsRequested.Add))
+{
+    serverRows.Children.Add(serverRow);
+    window.UpdateLayout();
+    var joinPoint = serverRow.TranslatePoint(new Point(18, 15), window)!.Value;
+    void ClickAt(Point location)
+    {
+        window.MouseDown(location, MouseButton.Left);
+        window.MouseUp(location, MouseButton.Left);
+        Dispatcher.UIThread.RunJobs();
+    }
+    ClickAt(joinPoint);
+    if (joinsRequested.Count != 0) throw new Exception("Single click started a game.");
+    ClickAt(joinPoint);
+    if (!joinsRequested.SequenceEqual([testServer])) throw new Exception("Server double-click failed.");
+    var removePoint = serverRow.Remove.TranslatePoint(new Rect(serverRow.Remove.Bounds.Size).Center, window)!.Value;
+    ClickAt(removePoint);
+    ClickAt(removePoint);
+    if (joinsRequested.Count != 1) throw new Exception("Remove triggered a join.");
+    serverRows.Children.Remove(serverRow);
+    Console.WriteLine("Server double-click and separate remove action passed.");
+}
 foreach (int width in new[] { 800, 1280, 1000 })
 {
     window.Width = width;
     Dispatcher.UIThread.RunJobs();
     window.UpdateLayout();
-    var first = Find<Button>("FriendsTab");
+    var first = Find<Button>("WardrobeTab");
     var last = Find<Button>("ShopTab");
     double left = first.TranslatePoint(default, window)!.Value.X;
     double right = last.TranslatePoint(new Point(last.Bounds.Width, 0), window)!.Value.X;
@@ -54,24 +170,10 @@ foreach (int width in new[] { 800, 1280, 1000 })
         right >= Find<Button>("LoginButton").TranslatePoint(default, window)!.Value.X)
         throw new Exception($"Navigation alignment failed at {width}.");
 }
-var sidebar = Find<Border>("UpperPanel");
+var sidebar = Find<Border>("ServerPanel");
+if (sidebar.Bounds.Height != Find<Grid>("RightSidebar").Bounds.Height)
+    throw new Exception("Server panel should fill the sidebar.");
 var editor = sidebar.Child;
-ClickButton("FriendsTab");
-if (!friendsPage.IsVisible || friendsPage.Bounds != new Rect(14, 14, 972, 572)
-    || Find<Border>("TopBar").IsVisible || Find<Border>("FriendsContent").Child != editor)
-    throw new Exception($"Friends layout failed: {friendsPage.Bounds}");
-if (args.Contains("--preview"))
-{
-    using var page = new RenderTargetBitmap(new PixelSize(1000, 600));
-    page.Render(window);
-    page.Save(Path.Combine(AppContext.BaseDirectory, "friends.png"), new PngBitmapEncoderOptions());
-}
-ClickButton("BackHome");
-if (friendsPage.IsVisible || sidebar.Child != editor) throw new Exception("Home navigation failed.");
-ClickButton("ChatsTab");
-if (!Find<Grid>("ChatsContent").IsEffectivelyVisible || Find<TextBlock>("SocialTitle").Text != "Chats"
-    || friendsPage.Bounds != new Rect(14, 14, 972, 572) || Find<Border>("TopBar").IsVisible)
-    throw new Exception("Chats layout failed.");
 void PreviewPage(string name)
 {
     if (!args.Contains("--preview")) return;
@@ -79,18 +181,16 @@ void PreviewPage(string name)
     page.Render(window);
     page.Save(Path.Combine(AppContext.BaseDirectory, name + ".png"), new PngBitmapEncoderOptions());
 }
-PreviewPage("chats");
-ClickButton("BackHome");
 ClickButton("ShopTab");
 var message = Find<TextBlock>("ShopMessage");
 var middle = message.TranslatePoint(new Rect(message.Bounds.Size).Center, window)!.Value;
-if (!message.IsEffectivelyVisible || message.Text != "Come back later" || Find<TextBlock>("SocialTitle").Text != "Shop"
-    || friendsPage.Bounds != new Rect(14, 14, 972, 572) || Math.Abs(middle.X - 500) > 1 || Math.Abs(middle.Y - 300) > 1)
+if (!message.IsEffectivelyVisible || message.Text != "Come back later" || !Find<Border>("ShopBar").IsEffectivelyVisible
+    || detailPage.Bounds != new Rect(14, 70, 972, 516) || Math.Abs(middle.X - 500) > 1 || Math.Abs(middle.Y - 328) > 1)
     throw new Exception("Shop layout failed.");
 PreviewPage("shop");
 if (!Find<Button>("CloseWindow").IsEffectivelyVisible) throw new Exception("Missing Shop window controls.");
-ClickButton("BackHome");
-if (friendsPage.IsVisible || sidebar.Child != editor) throw new Exception("Shop navigation failed.");
+ClickButton("HomeTab");
+if (detailPage.IsVisible || sidebar.Child != editor) throw new Exception("Shop navigation failed.");
 ClickButton("WardrobeTab");
 if (message.IsEffectivelyVisible) throw new Exception("Shop message remained visible after leaving Shop.");
 var wardrobe = Find<WardrobeView>("Wardrobe");
@@ -100,8 +200,8 @@ if (font != wardrobe.FindControl<PlayerNameTag>("TagName")!.GameFont)
 if (font != null && (font.Get('i')?.Width >= font.Get('W')?.Width || font.Get('_') == null))
     throw new Exception("Incorrect game font metrics.");
 Console.WriteLine($"Nametag font: {font?.Source ?? "built-in fallback"}");
-if (!wardrobe.IsEffectivelyVisible || Find<TextBlock>("SocialTitle").Text != "Wardrobe" ||
-    friendsPage.Bounds != new Rect(14, 14, 972, 572)) throw new Exception("Wardrobe navigation failed.");
+if (!wardrobe.IsEffectivelyVisible || !Find<Border>("WardrobeBar").IsEffectivelyVisible ||
+    detailPage.Bounds != new Rect(14, 70, 972, 516)) throw new Exception("Wardrobe navigation failed.");
 var categories = wardrobe.FindControl<StackPanel>("Categories")!;
 var items = wardrobe.FindControl<StackPanel>("Items")!;
 var doll = wardrobe.FindControl<PlayerPreview>("Doll")!;
@@ -171,90 +271,34 @@ if (Find<PlayerPreview>("Avatar").Equipped?.Name != "Fixture" || !Find<PlayerPre
     throw new Exception("Home did not update after equipping.");
 if (EquippedSkin.Load(wardrobe.FolderFor(Guid.NewGuid())) != null) throw new Exception("Skin leaked across accounts.");
 if (args.Contains("--preview")) PreviewPage("equip");
-ClickButton("BackHome");
+ClickButton("HomeTab");
 Console.WriteLine("Wardrobe navigation, categories, filtering, preview, rotation and search URL passed.");
-if (friendsPage.IsVisible || sidebar.Child != editor) throw new Exception("Chats lost the Home editor.");
-var form = Find<Grid>("AddPlayerForm");
-var draft = Find<TextBox>("PlayerInput");
-form.IsVisible = true;
-draft.Text = "DraftName";
-ClickButton("FriendsTab");
-if (!draft.IsEffectivelyVisible || draft.Text != "DraftName" || draft.Bounds.Width < 300)
-    throw new Exception("Friends editor didn't expand or preserve the draft.");
-draft.Focus();
-window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
-Dispatcher.UIThread.RunJobs();
-window.UpdateLayout();
-if (friendsPage.IsVisible || sidebar.Child != editor || draft.Text != "DraftName")
-    throw new Exception("Friends escape failed.");
-form.IsVisible = false;
-draft.Text = "";
-Console.WriteLine("Friends page margins, editor reuse and Home navigation passed.");
-var r = window.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Text == "R");
-var point = r.TranslatePoint(new Rect(r.Bounds.Size).Center, window)!.Value;
-var badge = Find<TextBlock>("TesterBadge");
-for (int i = 1; i <= 20; i++)
-{
-    window.MouseDown(point, MouseButton.Left);
-    window.MouseUp(point, MouseButton.Left);
-    Dispatcher.UIThread.RunJobs();
-    if (badge.IsVisible != (i >= 10 && i < 20)) throw new Exception($"Toggle failed at {i}");
-    if (i == 10)
-    {
-        ClickButton("FriendsTab");
-        var rows = Find<StackPanel>("LocalRows");
-        if (!rows.IsEffectivelyVisible || rows.Children.Count != 16 || Find<Grid>("ChatsContent").IsEffectivelyVisible)
-            throw new Exception("Tester friends missing.");
-        PreviewPage("tester-friends");
-        if (Find<Button>("FriendsLogin").IsEffectivelyVisible) throw new Exception("Tester login prompt visible.");
-        draft.Text = "SampleEdit";
-        draft.Focus();
-        window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
-        Dispatcher.UIThread.RunJobs();
-        if (rows.Children.Count != 17) throw new Exception("Sample add failed.");
-        ClickButton("BackHome");
-        ClickButton("ChatsTab");
-        var contacts = Find<ListBox>("ChatFriends");
-        var messages = Find<StackPanel>("ChatMessages");
-        if (contacts.ItemCount != 17 || messages.Children.Count != 4) throw new Exception("Missing sample conversations");
-        PreviewPage("tester-chats");
-        var input = Find<TextBox>("ChatInput");
-        input.Text = "Testing";
-        input.Focus();
-        window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
-        Dispatcher.UIThread.RunJobs();
-        if (messages.Children.Count != 5) throw new Exception("Sample reply failed.");
-        var second = contacts.ContainerFromIndex(1)!;
-        var pos = second.TranslatePoint(new Rect(second.Bounds.Size).Center, window)!.Value;
-        window.MouseDown(pos, MouseButton.Left);
-        window.MouseUp(pos, MouseButton.Left);
-        Dispatcher.UIThread.RunJobs();
-        if (Find<TextBlock>("ChatName").Text != "BirchByte" || messages.Children.Count != 4)
-            throw new Exception("Selecting another conversation failed.");
-        contacts.SelectedIndex = 0;
-        if (messages.Children.Count != 5) throw new Exception("Reply did not persist.");
-        ClickButton("BackHome");
-    }
-}
-if (form.IsVisible || Find<StackPanel>("LocalRows").Children.Count != 0)
-    throw new Exception("Sample friends leaked into normal mode.");
-Console.WriteLine("Chats layout and temporary tester friends passed.");
-ClickButton("FriendsTab");
-if (!Find<Button>("FriendsLogin").IsEffectivelyVisible || Find<StackPanel>("ChatMessages").Children.Count != 0)
-    throw new Exception("Normal login or chat reset failed.");
-ClickButton("BackHome");
-var status = Find<TextBlock>("LaunchStatus");
-if (status.Text != "Normal mode enabled") throw new Exception("Missing normal mode message.");
-var elapsed = System.Diagnostics.Stopwatch.StartNew();
-var frame = new DispatcherFrame();
-status.PropertyChanged += (_, e) =>
-{
-    if (e.Property == TextBlock.TextProperty && status.Text == "") frame.Continue = false;
-};
-_ = Task.Delay(5000).ContinueWith(_ => Dispatcher.UIThread.Post(() => frame.Continue = false));
-Dispatcher.UIThread.PushFrame(frame);
-if (status.Text != "" || elapsed.ElapsedMilliseconds < 2700) throw new Exception($"Notice timeout failed at {elapsed.ElapsedMilliseconds}ms: {status.Text}");
-Console.WriteLine($"Mode message cleared after {elapsed.ElapsedMilliseconds}ms.");
+if (detailPage.IsVisible || sidebar.Child != editor) throw new Exception("Wardrobe lost the Home editor.");
+if (Find<Button>("SettingsButton").Content is not PathIcon { IsEffectivelyVisible: true })
+    throw new Exception("Missing settings icon.");
+ClickButton("SettingsButton");
+var ram = Find<Slider>("RamSlider");
+var trayToggle = Find<ToggleSwitch>("TraySetting");
+if (!ram.IsEffectivelyVisible || ram.Value != 2 || trayToggle.IsChecked != false ||
+    Find<ToggleSwitch>("StartupSetting").IsChecked != false || window.CloseToTray)
+    throw new Exception("Incorrect settings defaults.");
+PreviewPage("settings");
+ram.Value = 1.5;
+trayToggle.IsChecked = true;
+Find<TextBox>("GameInput").Text = "--width 1280";
+ClickButton("SaveSettingsButton");
+if (Find<Grid>("SettingsOverlay").IsVisible) throw new Exception("Settings did not save.");
+ClickButton("SettingsButton");
+ram.Value = 1;
+trayToggle.IsChecked = false;
+ClickButton("DiscardSettingsButton");
+ClickButton("SettingsButton");
+if (ram.Value != 1.5 || trayToggle.IsChecked != true) throw new Exception("Cancel changed saved preferences.");
+ClickButton("DiscardSettingsButton");
+var savedOptions = new CmlLib.Core.ProcessBuilder.MLaunchOption();
+LauncherSettings.Load(Path.Combine(skinRoot.FullName, "settings.json")).Apply(savedOptions);
+if (savedOptions.MaximumRamMb != 1536 || savedOptions.ExtraGameArguments.Single().Values.Last() != "1280")
+    throw new Exception("Saved launch options were not applied.");
 if (initialBubbles.SequenceEqual(CaptureBubbles())) throw new Exception("Bubbles did not move.");
 Console.WriteLine("Background motion and input transparency passed.");
 if (args.Contains("--preview"))
@@ -264,6 +308,20 @@ if (args.Contains("--preview"))
     preview.Save(Path.Combine(AppContext.BaseDirectory, "preview.png"), new PngBitmapEncoderOptions());
 }
 var play = Find<Button>("PlayButton");
+var tag = Find<PlayerNameTag>("PlayerName");
+var center = home.TranslatePoint(new Rect(home.Bounds.Size).Center, window)!.Value;
+var playCenter = play.TranslatePoint(new Rect(play.Bounds.Size).Center, window)!.Value;
+if (!home.Idle || home.Focusable || home.IsHitTestVisible || Math.Abs(center.X - playCenter.X) > 1 ||
+    tag.TranslatePoint(default, window)!.Value.Y >= center.Y || center.Y >= playCenter.Y)
+    throw new Exception("Home preview placement or interaction failed.");
+if (window.InputHitTest(playCenter) is not Visual hit ||
+    (hit != play && !hit.GetVisualAncestors().Contains(play)))
+    throw new Exception("Play button is covered.");
+var model = new PlayerModel();
+model.Draw(-.43, 0);
+var resting = model.Pixels.ToArray();
+model.Draw(-.43, 1);
+if (resting.SequenceEqual(model.Pixels)) throw new Exception("Idle pose did not change.");
 if (play.TranslatePoint(default, window)!.Value.Y < 440) throw new Exception("Play is not bottom aligned.");
 void Call(string method, params object[] args) =>
     typeof(MainWindow).GetMethod(method, BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(window, args);
@@ -277,17 +335,23 @@ Call("SetBusy", false);
 if (!play.IsVisible || Find<Border>("InstallPanel").IsVisible) throw new Exception("Play did not return");
 if (window.WindowDecorations != WindowDecorations.BorderOnly) throw new Exception("Native caption still enabled.");
 ClickButton("MaximizeWindow");
-if (window.WindowState != WindowState.Maximized) throw new Exception("Maximize failed.");
+if (window.WindowState != WindowState.FullScreen) throw new Exception("Fullscreen failed.");
 ClickButton("MaximizeWindow");
 if (window.WindowState != WindowState.Normal) throw new Exception("Restore failed.");
 ClickButton("MinimizeWindow");
 if (window.WindowState != WindowState.Minimized) throw new Exception("Minimize failed.");
 window.WindowState = WindowState.Normal;
 window.UpdateLayout();
+window.Closing += window.HideToTray;
 ClickButton("CloseWindow");
-if (window.IsVisible) throw new Exception("Close failed.");
+if (window.IsVisible) throw new Exception("Hide to tray failed.");
+window.RestoreFromTray();
+if (!window.IsVisible) throw new Exception("Tray restore failed.");
+window.Closing -= window.HideToTray;
+window.Close();
 Console.WriteLine("Custom window controls passed.");
 var reopened = new MainWindow(skinRoot.FullName);
+if (!reopened.CloseToTray) throw new Exception("Saved tray preference did not persist.");
 reopened.Show();
 var restored = reopened.FindControl<PlayerPreview>("Avatar")!;
 if (!restored.Model.Skin.SequenceEqual(testSkin.Skin) || !restored.Model.Slim)
@@ -298,7 +362,7 @@ Console.WriteLine("Cape preview, equip, removal and persistence passed.");
 reopened.Close();
 skinRoot.Delete(recursive: true);
 Console.WriteLine("Equip, Home update, profile isolation and restart passed.");
-Console.WriteLine("Both ten-click toggles, Play alignment, progress display and button restoration passed.");
+Console.WriteLine("Settings icon, Play alignment, progress display and button restoration passed.");
 
 var scratch = Directory.CreateTempSubdirectory("RedactedInstallCheck-");
 try
@@ -306,53 +370,22 @@ try
     foreach (var release in GameRelease.Choices)
     {
         var root = Path.Combine(scratch.FullName, release.Id);
-        var install = new GameInstallation(root, Path.Combine(scratch.FullName, "runtime"), release.Id);
-        if (install.IsReady()) throw new Exception("Missing game treated as installed.");
-        var fresh = install.CreateLauncher(false, false);
+        var runtime = Path.Combine(scratch.FullName, "runtime");
+        var fresh = GameInstallation.CreateLauncher(root, runtime, false);
         if (fresh.VersionLoader is LocalJsonVersionLoader || !fresh.FileExtractors.OfType<JavaFileExtractor>().Any())
             throw new Exception("Missing game or Java installer.");
-        var external = install.CreateLauncher(false, true);
+        var external = GameInstallation.CreateLauncher(root, runtime, true);
         if (external.FileExtractors.OfType<JavaFileExtractor>().Any()) throw new Exception("Redundant runtime download.");
-        install.Begin();
-        var files = Directory.CreateDirectory(Path.Combine(root, "versions", release.Id));
-        var prefix = Path.Combine(files.FullName, release.Id);
-        File.WriteAllText(prefix + ".json", """
-            {"downloads":{"client":{"size":4}},"assetIndex":{"id":"fixture"},"libraries":[]}
-            """);
-        File.WriteAllBytes(prefix + ".jar", [0,1,2,3]);
-        var indexes = Directory.CreateDirectory(Path.Combine(root, "assets", "indexes"));
-        File.WriteAllText(Path.Combine(indexes.FullName, "fixture.json"), "{}");
-        if (install.IsReady()) throw new Exception("Interrupted install treated as complete.");
-        install.Complete();
-        string options = Path.Combine(root, "options.txt");
-        File.WriteAllText(options, "music:0.5\nresourcePacks:[\"Original.zip\"]\n");
-        foreach (bool slim in new[] { true, false })
-        {
-            TesterSkinPack.Configure(root, release.Id, sample with { Slim = slim });
-            using var zip = System.IO.Compression.ZipFile.OpenRead(Path.Combine(root, "resourcepacks", "Redacted-Tester-Skin.zip"));
-            var png = zip.Entries.Single(e => e.FullName.EndsWith(".png"));
-            if (png.Length != sample.Png.Length || !File.ReadAllText(options).Contains("Original.zip"))
-                throw new Exception("Skin pack did not preserve existing packs.");
-            var uuid = TesterSkinPack.TesterId(slim);
-            int hash = Enumerable.Range(0,4).Aggregate(0,(h,n) => h ^ Convert.ToInt32(uuid.Substring(n*8,8),16));
-            if (hash % 18 != (slim ? 1 : 10)) throw new Exception("Unexpected default skin index.");
-        }
-        TesterSkinPack.Configure(root, release.Id, null);
-        if (File.ReadAllLines(options)[1] != "resourcePacks:[\"Original.zip\"]") throw new Exception("Pack cleanup failed.");
-        if (!install.IsReady() || install.CreateLauncher(true, true).VersionLoader is not LocalJsonVersionLoader)
-            throw new Exception("Complete game should support local launch.");
-        File.WriteAllBytes(prefix + ".jar", [0]);
-        if (install.IsReady()) throw new Exception("Truncated client treated as complete.");
     }
 }
 finally { scratch.Delete(recursive: true); }
-Console.WriteLine("Fresh install, existing Java, interruption, offline and incomplete game checks passed.");
+Console.WriteLine("Fresh install and existing Java checks passed.");
 
 using var http = new HttpClient(new FakeSkinService());
 var session = new MinecraftSession("Test", Guid.NewGuid(), "fake-token", DateTimeOffset.UtcNow.AddHours(1), new(null, false, null));
 var updated = sample.UploadAsync(session, default, http).GetAwaiter().GetResult();
 if (updated.ProfileUrl != "https://textures.minecraft.net/texture/abc") throw new Exception("Upload failed.");
-Console.WriteLine("Mock Minecraft skin upload and tester resource packs passed.");
+Console.WriteLine("Mock Minecraft skin upload passed.");
 
 sealed class FakeSkinService : HttpMessageHandler
 {

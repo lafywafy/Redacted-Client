@@ -2,6 +2,13 @@ using System.Net;
 using System.Text.Json;
 using Redacted_Client;
 
+if (args is ["--hypixel"])
+{
+    var status = await JavaServer.Parse("hypixel.net", "")!.QueryAsync(default);
+    Console.WriteLine($"{status.Description} | {status.Count} | icon {status.Icon?.Length} bytes");
+    return;
+}
+
 Environment.SetEnvironmentVariable("REDACTED_CLIENT_ID", null);
 if (MinecraftAuth.ClientId != "1990cb9a-0d6b-4eaa-b60b-e322d10bcf7c")
     throw new Exception("Incorrect default client ID");
@@ -31,25 +38,10 @@ foreach (var failure in new[] { "", "Xbox profile", "license", "Java Edition pro
 }
 Console.WriteLine("Client ID configuration and offline authentication checks passed.");
 
-var folder = Directory.CreateTempSubdirectory("RedactedFriendCheck-");
+var folder = Directory.CreateTempSubdirectory("RedactedServerCheck-");
 try
 {
     await ServerChecks.Run(folder.FullName);
-    var first = Guid.NewGuid();
-    var second = Guid.NewGuid();
-    var a = new LocalFriends(first, "PlayerOne", folder.FullName);
-    if (a.Add(" Sky_2 ") != null || a.Add("sky_2") == null || a.Add("playerone") == null ||
-        a.Add("bad/name") == null || a.Add("Birch") != null)
-        throw new Exception("Invalid local friend validation");
-    var b = new LocalFriends(second, "PlayerTwo", folder.FullName);
-    if (b.Players.Count != 0 || b.Add("Sky_2") != null) throw new Exception("Shared friend data");
-    var reopened = new LocalFriends(first, "Renamed", folder.FullName);
-    if (!reopened.Players.SequenceEqual(["Birch", "Sky_2"])) throw new Exception("Persistence failed");
-    reopened.Remove("Sky_2");
-    if (!new LocalFriends(first, "Renamed", folder.FullName).Players.SequenceEqual(["Birch"]) ||
-        !new LocalFriends(second, "PlayerTwo", folder.FullName).Players.SequenceEqual(["Sky_2"]))
-        throw new Exception("Account-specific removal failed");
-    Console.WriteLine("Local friend validation, account isolation, persistence and removal passed.");
 }
 finally
 {

@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text.Json;
 using Redacted_Client;
+using fNbt;
 
 internal static class ServerChecks
 {
@@ -20,6 +21,7 @@ internal static class ServerChecks
         copy.Remove(host);
         list.Load();
         if (list.Entries.Count != 0) throw new Exception("Server removal failed");
+        CheckInstances(folder, list, host);
 
         using var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
@@ -52,5 +54,111 @@ internal static class ServerChecks
         if (status.Description != "My World" || status.Count != "7 / 50" ||
             status.Icon == null || !status.Icon.SequenceEqual(buffer.ToArray())) throw new Exception("Invalid status");
         Console.WriteLine("Server address, persistence, loopback handshake, name, icon and count checks passed.");
+    }
+
+    private static void CheckInstances(string folder, ServerStore store, JavaServer host)
+    {
+        string root = Path.Combine(folder, "instances");
+        string legacy = Path.Combine(Directory.CreateDirectory(Path.Combine(root, "1.8")).FullName, "servers.dat");
+        string modern = Path.Combine(Directory.CreateDirectory(Path.Combine(root, "26.4")).FullName, "servers.dat");
+        string seen = Path.Combine(folder, "seen.json");
+        var sync = new InstanceServers(root, seen);
+        static NbtList Rows(string file) => (NbtList)new NbtFile(file).RootTag.Get("servers")!;
+        static NbtCompound Row(string address, string name) => new()
+        {
+            new NbtString("ip", address), new NbtString("name", name)
+        };
+        try
+        {
+            store.Add(host);
+            if (!sync.Sync(store) || Rows(legacy).Count != 1 || Rows(modern).Count != 1 ||
+                File.ReadAllBytes(legacy)[0] != 10) throw new Exception("New servers.dat files missing.");
+            File.Delete(modern);
+            if (!sync.Sync(store) || Rows(modern).Count != 1) throw new Exception("Missing file lost servers.");
+            foreach (var source in new[] { modern, legacy })
+            {
+                var edited = new NbtFile(source);
+                ((NbtList)edited.RootTag.Get("servers")!).Clear();
+                File.WriteAllBytes(source, edited.SaveToBuffer(NbtCompression.None));
+                sync = new InstanceServers(root, seen);
+                if (!sync.Sync(store) || store.Entries.Count != 0 || Rows(legacy).Count + Rows(modern).Count != 0)
+                    throw new Exception($"Deletion from {source} did not propagate.");
+                store.Add(host);
+                sync.Sync(store);
+            }
+            var file = new NbtFile(modern);
+            var rows = (NbtList)file.RootTag.Get("servers")!;
+            var entry = Row("other.example.org:25566", "My World 🌍");
+            entry.Add(new NbtString("icon", "saved"));
+            entry.Add(new NbtByte("acceptTextures", 1));
+            rows.Add(entry);
+            rows.Add(Row("PLAY.EXAMPLE.ORG:25565", "Alias"));
+            var hidden = Row("private.example.org", "Hidden");
+            hidden.Add(new NbtByte("hidden", 1));
+            rows.Add(hidden);
+            File.WriteAllBytes(modern, file.SaveToBuffer(NbtCompression.None));
+            if (!sync.Sync(store, false) || store.Entries.Count != 2 || Rows(legacy).Count != 2 ||
+                store.Entries.Last().Name != "My World 🌍") throw new Exception("Reverse sync failed.");
+            var older = new NbtFile(legacy);
+            ((NbtList)older.RootTag.Get("servers")!).Add(Row("third.example.org", "Third"));
+            File.WriteAllBytes(legacy, older.SaveToBuffer(NbtCompression.None));
+            if (!sync.Sync(store) || store.Entries.Count != 3 || Rows(modern).Count != 5)
+                throw new Exception("Cross-version addition failed.");
+            var saved = (NbtCompound)Rows(modern)[1];
+            if (saved.Get("icon")?.StringValue != "saved" || saved.Get("acceptTextures")?.ByteValue != 1 ||
+                !File.Exists(modern + ".redacted.bak")) throw new Exception("Lost existing instance metadata.");
+            var alternate = host with { Port = 25577 };
+            store.Add(alternate);
+            sync.Sync(store);
+            if (OperatingSystem.IsWindows())
+            {
+                var untouched = File.ReadAllBytes(legacy);
+                using var locked = File.Open(modern, FileMode.Open, FileAccess.Read, FileShare.Read);
+                try { sync.Remove(store, host); throw new Exception("Removal ignored a locked server file."); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+                if (!store.Entries.Contains(host) || !File.ReadAllBytes(legacy).SequenceEqual(untouched))
+                    throw new Exception("Partial server removal was not rolled back.");
+                Console.WriteLine("Locked instance rollback passed.");
+            }
+            sync.Remove(store, host);
+            var reopened = new InstanceServers(root, seen);
+            if (!reopened.Sync(store) || store.Entries.Count != 3 || store.Entries.Contains(host))
+                throw new Exception("Removed server returned after sync.");
+            foreach (var path in new[] { legacy, modern })
+            {
+                var addresses = Rows(path).OfType<NbtCompound>()
+                    .Select(row => JavaServer.Parse(row.Get("ip")!.StringValue, "")!.Address).ToArray();
+                if (addresses.Contains(host.Address) || !addresses.Contains(alternate.Address) ||
+                    !addresses.Contains("other.example.org:25566"))
+                    throw new Exception("Wrong instance entries removed.");
+            }
+            if (Rows(modern).Count != 4 || Rows(legacy).Count != 3)
+                throw new Exception("Unrelated entries changed.");
+            var fresh = new NbtFile(legacy);
+            ((NbtList)fresh.RootTag.Get("servers")!).Add(Row(host.Address, host.Name));
+            File.WriteAllBytes(legacy, fresh.SaveToBuffer(NbtCompression.None));
+            if (!reopened.Sync(store) || !store.Entries.Contains(host))
+                throw new Exception("Intentional re-add failed.");
+            byte[] damaged = [10,0,0,9,0,1];
+            var before = File.ReadAllBytes(legacy);
+            File.WriteAllBytes(modern, damaged);
+            try { sync.Remove(store, host); throw new Exception("Unexpected partial removal."); }
+            catch (Exception ex) when (InstanceServers.FileError(ex)) { }
+            if (!store.Entries.Contains(host) || !File.ReadAllBytes(legacy).SequenceEqual(before))
+                throw new Exception("Removal changed valid files despite corrupt instance.");
+            if (sync.Sync(store) || !File.ReadAllBytes(modern).SequenceEqual(damaged))
+                throw new Exception("Malformed instance file was overwritten.");
+            Console.WriteLine("Two-way instance sync, metadata preservation, deduplication and damaged file checks passed.");
+        }
+        finally
+        {
+            foreach (string path in new[] { legacy, modern })
+            {
+                File.Delete(path);
+                File.Delete(path + ".redacted.bak");
+                Directory.Delete(Path.GetDirectoryName(path)!);
+            }
+            Directory.Delete(root);
+        }
     }
 }

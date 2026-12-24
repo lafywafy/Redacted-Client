@@ -20,10 +20,10 @@ public partial class MainWindow : Window
     private CancellationTokenSource? _pending;
 
     public MainWindow() : this(null) { }
-
     internal MainWindow(string? skinRoot)
     {
         InitializeComponent();
+        InitializeSettings(skinRoot);
         UpdateMaximizeButton();
         PropertyChanged += (_, change) =>
         {
@@ -32,7 +32,7 @@ public partial class MainWindow : Window
         if (skinRoot != null) Wardrobe.SkinRoot = skinRoot;
         LoadHomeSkin();
         InitializePlay();
-        InitializeServers();
+        InitializeServers(skinRoot);
         PointerGlow.RenderTransform = _glowPosition;
         _refresh.Tick += async (_, _) =>
         {
@@ -50,8 +50,8 @@ public partial class MainWindow : Window
 
     private void UpdateMaximizeButton()
     {
-        bool restore = WindowState == WindowState.Maximized;
-        string label = restore ? "Restore" : "Maximize";
+        bool restore = WindowState is WindowState.FullScreen or WindowState.Maximized;
+        string label = restore ? "Restore" : "Full screen";
         ToolTip.SetTip(MaximizeWindow, label);
         AutomationProperties.SetName(MaximizeWindow, label);
         MaximizeIcon.Data = Geometry.Parse(restore
@@ -63,12 +63,27 @@ public partial class MainWindow : Window
     {
         if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
         if (e.ClickCount == 2) ToggleMaximize();
-        else BeginMoveDrag(e);
+        else if (WindowState != WindowState.FullScreen) BeginMoveDrag(e);
         e.Handled = true;
     }
 
     private void ToggleMaximize() =>
-        WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+        WindowState = WindowState is WindowState.FullScreen or WindowState.Maximized
+            ? WindowState.Normal : WindowState.FullScreen;
+
+    internal void HideToTray(object? sender, WindowClosingEventArgs e)
+    {
+        if (!_settings.ToTray || e.CloseReason is not (WindowCloseReason.WindowClosing or WindowCloseReason.Undefined)) return;
+        e.Cancel = true;
+        Hide();
+    }
+
+    internal void RestoreFromTray()
+    {
+        if (!IsVisible) Show();
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+        Activate();
+    }
 
     private void MaximizeClick(object? sender, RoutedEventArgs e) => ToggleMaximize();
     private void MinimizeClick(object? sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
@@ -95,7 +110,8 @@ public partial class MainWindow : Window
     {
         _refresh.Stop();
         LoginNotice.IsVisible = false;
-        LoginButton.Content = "Cancel";
+        MicrosoftIcon.IsVisible = false;
+        LoginLabel.Text = "Cancel";
         AccountStatus.Text = refresh ? "Refreshing session…" : "Signing in…";
         using var pending = new CancellationTokenSource(TimeSpan.FromMinutes(5));
         _pending = pending;
@@ -131,7 +147,6 @@ public partial class MainWindow : Window
 
     private void UpdateAccount()
     {
-        if (_displayed.Id != _auth.Session?.Id) SwitchFriends(_auth.Session);
         var current = (_auth.Session?.Id, _auth.Session?.Appearance);
         if (current != _displayed)
         {
@@ -139,16 +154,16 @@ public partial class MainWindow : Window
             LoadHomeSkin();
         }
         AccountStatus.Text = _auth.Session?.Name;
-        LoginButton.Content = _auth.Session is null ? "Log in with Microsoft" : "Sign out";
+        MicrosoftIcon.IsVisible = _auth.Session is null;
+        LoginLabel.Text = _auth.Session is null ? "Microsoft login" : "Sign out";
     }
 
-    private MinecraftSession? SkinAccount => _tester ? null : _auth.Session;
-    internal Guid? CurrentSkinId => SkinAccount?.Id;
+    internal Guid? CurrentSkinId => _auth.Session?.Id;
 
     private void LoadHomeSkin()
     {
-        var account = SkinAccount;
-        PlayerName.Text = _tester ? "Tester" : account?.Name ?? "Steve";
+        var account = _auth.Session;
+        PlayerName.Text = account?.Name ?? "Steve";
         var folder = Wardrobe.FolderFor(account?.Id);
         _ = Avatar.ShowAsync(account?.Appearance, EquippedSkin.Load(folder));
         Wardrobe.LoadCosmetics(folder, Avatar, PlayerName);

@@ -159,7 +159,7 @@ public partial class WardrobeView : UserControl
         Items.Children.Clear();
         string search = Filter.Text?.Trim() ?? "";
         Notice.Text = _slot != Slot.Skin ? "Select a cosmetic to preview it. Equip saves it on Home."
-            : _session == null ? "Equip saves this skin for Home and local tester games."
+            : _session == null ? "Equip saves this skin for your Home preview."
             : "Equip updates your public Minecraft Java skin.";
         try
         {
@@ -250,7 +250,7 @@ public partial class WardrobeView : UserControl
             if (_avatar != avatar || _session?.Id != account?.Id || _slot != Slot.Skin) return;
             ListItems();
             Notice.Text = uploaded ? "Skin equipped. Restart Minecraft to see it in game."
-                : "Skin equipped for Home and your next local tester game.";
+                : "Skin equipped for your Home preview.";
         }
         catch (Exception ex)
         {

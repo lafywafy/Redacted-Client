@@ -21,27 +21,6 @@ public partial class MainWindow
     private int _selected;
     private CancellationTokenSource? _launch;
     private TaskCompletionSource<bool>? _javaChoice;
-    private int _brandPresses;
-    private bool _tester;
-    private readonly DispatcherTimer _modeNotice = new() { Interval = TimeSpan.FromSeconds(3) };
-    private const string NormalModeMessage = "Normal mode enabled";
-
-    private void OnBrandPress(object? sender, PointerPressedEventArgs e)
-    {
-        if (e.GetCurrentPoint(this).Properties.PointerUpdateKind != PointerUpdateKind.LeftButtonPressed
-            || _launch != null || _pending != null) return;
-        if (++_brandPresses < 10) return;
-        _brandPresses = 0;
-        _tester = !_tester;
-        LoadHomeSkin();
-        _sampleFriends = _tester ? LocalFriends.CreateSample() : null;
-        SwitchFriends(_auth.Session);
-        TesterBadge.IsVisible = _tester;
-        LoginNotice.IsVisible = false;
-        _modeNotice.Stop();
-        LaunchStatus.Text = _tester ? "Tester mode enabled" : NormalModeMessage;
-        if (!_tester) _modeNotice.Start();
-    }
 
     private void SetBusy(bool busy)
     {
@@ -88,12 +67,6 @@ public partial class MainWindow
 
     private void InitializePlay()
     {
-        _modeNotice.Tick += (_, _) =>
-        {
-            _modeNotice.Stop();
-            if (LaunchStatus.Text == NormalModeMessage) LaunchStatus.Text = "";
-        };
-        Closed += (_, _) => _modeNotice.Stop();
         try
         {
             if (File.Exists(SelectionFile))
@@ -182,30 +155,33 @@ public partial class MainWindow
     private void UseJava(object? sender, RoutedEventArgs e) => _javaChoice?.TrySetResult(true);
     private void DownloadJava(object? sender, RoutedEventArgs e) => _javaChoice?.TrySetResult(false);
 
-    private async void PlayClick(object? sender, RoutedEventArgs e)
+    private async void PlayClick(object? sender, RoutedEventArgs e) => await LaunchAsync(null);
+
+    private async Task LaunchAsync(JavaServer? server)
     {
         if (_launch != null)
         {
-            _launch.Cancel();
+            if (server == null) _launch.Cancel();
             return;
         }
         if (_pending != null)
         {
-            if (InstallPanel.IsVisible) _pending.Cancel();
+            if (server == null && InstallPanel.IsVisible) _pending.Cancel();
             return;
         }
+        var release = GameRelease.Choices[_selected];
+        var settings = _settings;
         LaunchStatus.Text = "";
         LoginNotice.IsVisible = false;
-        if (!_tester && _auth.Session == null)
+        if (_auth.Session == null)
         {
             SetBusy(true);
             ShowProgress("Waiting for Microsoft sign-in…");
             try { await AuthenticateAsync(refresh: false); }
             finally { SetBusy(false); }
-            if (_auth.Session == null || _launch != null) return;
+            if (_launch != null) return;
         }
-        var session = _auth.Session;
-        var release = GameRelease.Choices[_selected];
+        if (_auth.Session is not { } session) return;
         using var launch = new CancellationTokenSource();
         _launch = launch;
         var ct = launch.Token;
@@ -217,10 +193,19 @@ public partial class MainWindow
             string instance = Path.Combine(GameRoot, "instances", release.Id);
             ShowProgress($"Looking for Java {release.Java}…");
             string component = Path.Combine(runtime, "windows-x64", release.Component);
-            var java = await Task.Run(() => JavaRuntime.Find(release.Java, component, ct), ct);
+            string? java;
+            bool automatic = !settings.JavaPaths.TryGetValue(release.Java, out var selected);
+            if (automatic) java = await Task.Run(() => JavaRuntime.Find(release.Java, component, ct), ct);
+            else if (string.IsNullOrEmpty(selected)) java = null;
+            else if (ValidJava(selected, release.Java)) java = selected;
+            else
+            {
+                LaunchStatus.Text = $"Choose a valid Java {release.Java} runtime in Settings.";
+                return;
+            }
             ct.ThrowIfCancellationRequested();
             bool managed = java != null && java.StartsWith(component + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
-            if (java != null && !managed && !java.StartsWith(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles) + Path.DirectorySeparatorChar,
+            if (automatic && java != null && !managed && !java.StartsWith(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles) + Path.DirectorySeparatorChar,
                     StringComparison.OrdinalIgnoreCase))
             {
                 _javaChoice = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -232,53 +217,53 @@ public partial class MainWindow
                 PlayArea.IsVisible = LaunchStatus.IsVisible = true;
             }
 
-            var installation = new GameInstallation(instance, runtime, release.Id);
-            bool localOnly = _tester && java != null && await Task.Run(installation.IsReady, ct);
             ct.ThrowIfCancellationRequested();
             // Let the installer verify and repair Mojang runtimes alongside the game.
-            if (managed && !localOnly) java = null;
-            var launcher = installation.CreateLauncher(localOnly, java != null);
-            if (!localOnly)
+            if (automatic && managed) java = null;
+            var launcher = GameInstallation.CreateLauncher(instance, runtime, java != null);
+            await InstallGame(launcher, release, ct);
+            ct.ThrowIfCancellationRequested();
+            UpdateNameTags();
+
+            if (settings.Before.Length > 0)
             {
-                installation.Begin();
-                await InstallGame(launcher, release, ct);
-                ct.ThrowIfCancellationRequested();
-                installation.Complete();
-                UpdateNameTags();
-            }
-            MSession player;
-            if (_tester)
-            {
-                player = MSession.CreateOfflineSession("Tester");
-                if (Avatar.Equipped is { } skin) player.UUID = TesterSkinPack.TesterId(skin.Slim);
-            }
-            else
-            {
-                if (_auth.Session is not { } current || current.Id != session?.Id || current.Expires <= DateTimeOffset.UtcNow)
+                ShowProgress("Running pre-launch command…");
+                if (!await settings.RunBeforeAsync(instance, ct))
                 {
-                    LaunchStatus.Text = "Please sign in again to play.";
+                    LaunchStatus.Text = "Pre-launch command failed. Check Advanced launch options.";
                     return;
                 }
-                player = new MSession
-                {
-                    Username = current.Name, UUID = current.Id.ToString("N"),
-                    AccessToken = current.AccessToken, UserType = "msa", Xuid = current.Xuid
-                };
+                ct.ThrowIfCancellationRequested();
             }
-            ShowProgress($"Starting Minecraft {release.Id}…", localOnly ? null : 100);
+
+            if (_auth.Session is not { } current || current.Id != session.Id || current.Expires <= DateTimeOffset.UtcNow)
+            {
+                LaunchStatus.Text = "Please sign in again to play.";
+                return;
+            }
+            var player = new MSession
+            {
+                Username = current.Name, UUID = current.Id.ToString("N"),
+                AccessToken = current.AccessToken, UserType = "msa", Xuid = current.Xuid
+            };
+            ShowProgress(server == null ? $"Starting Minecraft {release.Id}…" :
+                $"Starting {release.Id} to join {server.Address}…", 100);
             var options = new MLaunchOption
             {
                 Session = player,
-                ClientId = _tester ? null : MinecraftAuth.ClientId,
+                ClientId = MinecraftAuth.ClientId,
                 GameLauncherName = "Redacted Client"
             };
+            settings.Apply(options);
+            if (server != null) SetJoinTarget(options, release, server);
             if (java != null) options.JavaPath = java;
             using var process = await launcher.BuildProcessAsync(release.Id, options, ct);
             ct.ThrowIfCancellationRequested();
-            if (!_tester && _auth.Session?.Id != session?.Id) return;
-            TesterSkinPack.Configure(instance, release.Id, _tester ? Avatar.Equipped : null);
+            if (_auth.Session?.Id != session.Id) return;
+            SyncServers();
             if (!process.Start()) throw new InvalidOperationException();
-            LaunchStatus.Text = $"Minecraft {release.Id} started.";
+            LaunchStatus.Text = server == null ? $"Minecraft {release.Id} started." :
+                $"Minecraft {release.Id} started. Joining {server.Address}…";
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -305,5 +290,12 @@ public partial class MainWindow
             SetBusy(false);
             LoginButton.IsEnabled = true;
         }
+    }
+
+    internal static void SetJoinTarget(MLaunchOption options, GameRelease release, JavaServer server)
+    {
+        // CmlLib combines host and port for Quick Play, but passes them separately on 1.8.
+        options.ServerIp = release.Id != "1.8" && server.Host.Contains(':') ? $"[{server.Host}]" : server.Host;
+        options.ServerPort = server.Port;
     }
 }

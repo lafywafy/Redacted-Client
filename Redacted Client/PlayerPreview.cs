@@ -15,6 +15,8 @@ public sealed class PlayerPreview : Control
 {
     private PlayerModel _model = new();
     private WriteableBitmap? _frame;
+    public bool Idle { get; set; }
+    private readonly Avalonia.Threading.DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(33) };
     private double _angle = -.28;
     private IPointer? _drag;
     private double _lastX;
@@ -44,9 +46,19 @@ public sealed class PlayerPreview : Control
     {
         Focusable = true;
         RenderOptions.SetBitmapInterpolationMode(this, BitmapInterpolationMode.None);
-        AttachedToVisualTree += (_, _) => Redraw();
+        _timer.Tick += (_, _) =>
+        {
+            if (IsEffectivelyVisible && TopLevel.GetTopLevel(this) is Window { WindowState: not WindowState.Minimized })
+                Redraw();
+        };
+        AttachedToVisualTree += (_, _) =>
+        {
+            if (Idle) _timer.Start();
+            Redraw();
+        };
         DetachedFromVisualTree += (_, _) =>
         {
+            _timer.Stop();
             _loading?.Cancel();
             _frame?.Dispose();
             _frame = null;
@@ -90,7 +102,7 @@ public sealed class PlayerPreview : Control
 
     private void Redraw()
     {
-        _model.Draw(_angle);
+        _model.Draw(Idle ? -.43 : _angle, Idle ? Environment.TickCount64 * .001 : null);
         _frame ??= new WriteableBitmap(new PixelSize(PlayerModel.Width, PlayerModel.Height),
             new Vector(96, 96), PixelFormats.Bgra8888, AlphaFormat.Premul);
         using (var buffer = _frame.Lock())
@@ -146,4 +158,3 @@ public sealed class PlayerPreview : Control
         e.Handled = true;
     }
 }
-

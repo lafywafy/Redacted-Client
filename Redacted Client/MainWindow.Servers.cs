@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Templates;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
@@ -24,60 +25,112 @@ public partial class MainWindow
     private bool _syncProblem;
     private readonly DispatcherTimer _syncTimer = new() { Interval = TimeSpan.FromSeconds(5) };
     private readonly DispatcherTimer _serverTimer = new() { Interval = TimeSpan.FromMinutes(1) };
-    private readonly Dictionary<JavaServer, ServerRow> _serverViews = new();
+    // Keep the latest response for each address, but only build controls and decode
+    // icons for the visible part of the list and the adjacent scroll buffer.
+    internal sealed class ServerEntry(JavaServer server)
+    {
+        internal JavaServer Server { get; } = server;
+        internal ServerStatus? LastStatus;
+        internal ServerRow? VisibleRow;
+        internal bool Busy, Removed, Unavailable, Confirming;
+    }
+
+    private readonly Dictionary<JavaServer, ServerEntry> _serverEntries = new();
     private readonly SemaphoreSlim _slots = new(4);
     private readonly CancellationTokenSource _stopServers = new();
+    internal Task ServersReady { get; }
 
-    private void InitializeServers(string? testRoot)
+    private async Task InitializeServersAsync(string? testRoot)
     {
-        string folder = testRoot ?? Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Redacted Client");
-        _servers = new ServerStore(Path.Combine(folder, "servers.json"));
-        try { _servers.Load(); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
-        {
-            ServerHint.Text = "Couldn’t read servers.json. Your list was left unchanged.";
-            NewServer.IsEnabled = RefreshServers.IsEnabled = false;
-            return;
-        }
-        _instances = new InstanceServers(Path.Combine(testRoot ?? GameRoot, "instances"),
-            Path.Combine(folder, "servers.seen.json"), GameRelease.Choices.Select(r => r.Id).ToArray());
-        SyncServers();
-        _syncTimer.Tick += (_, _) => SyncServers(false);
-        _syncTimer.Start();
-        Activated += (_, _) => SyncServers();
-        _serverTimer.Tick += (_, _) => RefreshAll();
-        _serverTimer.Start();
+        ServerRows.ItemTemplate = new FuncDataTemplate<ServerEntry>((entry, _) =>
+            entry == null ? null : CreateRow(entry));
         Closed += (_, _) =>
         {
             _serverTimer.Stop();
             _syncTimer.Stop();
             _stopServers.Cancel();
-            foreach (var row in _serverViews.Values) row.Dispose();
+            foreach (var entry in _serverEntries.Values) entry.Removed = true;
+            ServerRows.Items.Clear();
+            _serverEntries.Clear();
         };
+        NewServer.IsEnabled = RefreshServers.IsEnabled = false;
+        ServerHint.Text = "Loading servers…";
+        string folder = testRoot ?? Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Redacted Client");
+        _servers = new ServerStore(Path.Combine(folder, "servers.json"));
+        var instances = new InstanceServers(Path.Combine(testRoot ?? GameRoot, "instances"),
+            Path.Combine(folder, "servers.seen.json"), GameRelease.Choices.Select(r => r.Id).ToArray());
+        // Keep edits and polling disabled until the initial disk merge has finished.
+        try
+        {
+            _syncProblem = !await Task.Run(() =>
+            {
+                _servers.Load();
+                return _stopServers.IsCancellationRequested || TrySync(instances, true);
+            });
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            ServerHint.Text = "Couldn’t read servers.json. Your list was left unchanged.";
+            return;
+        }
+        if (_stopServers.IsCancellationRequested) return;
+        _instances = instances;
+        NewServer.IsEnabled = true;
+        foreach (var server in _servers.Entries) AddRow(server);
+        ShowServerHint();
+        _syncTimer.Tick += (_, _) => SyncServers(false);
+        Activated += (_, _) => SyncServers(false);
+        _serverTimer.Tick += (_, _) => RefreshAll();
+        PropertyChanged += (_, change) =>
+        {
+            if (change.Property == IsVisibleProperty || change.Property == WindowStateProperty) UpdateTimers();
+        };
+        UpdateTimers();
+
+        void UpdateTimers()
+        {
+            if (IsVisible && WindowState != WindowState.Minimized)
+            {
+                _syncTimer.Start();
+                _serverTimer.Start();
+            }
+            else
+            {
+                _syncTimer.Stop();
+                _serverTimer.Stop();
+            }
+        }
+    }
+
+    private bool TrySync(InstanceServers instances, bool force)
+    {
+        try { return instances.Sync(_servers, force); }
+        catch (Exception ex) when (InstanceServers.FileError(ex)) { return false; }
     }
 
     private void SyncServers(bool force = true)
     {
         if (_instances == null) return;
         bool previous = _syncProblem;
-        try { _syncProblem = !_instances.Sync(_servers, force); }
-        catch (Exception ex) when (InstanceServers.FileError(ex)) { _syncProblem = true; }
-        bool changed = _servers.Entries.Count != _serverViews.Count;
-        foreach (var server in _serverViews.Keys.Except(_servers.Entries).ToArray())
+        var entries = _servers.Entries;
+        _syncProblem = !TrySync(_instances, force);
+        if (!force && previous == _syncProblem && entries == _servers.Entries) return;
+        bool changed = _servers.Entries.Count != _serverEntries.Count;
+        foreach (var server in _serverEntries.Keys.Except(_servers.Entries).ToArray())
         {
             RemoveRow(server);
             changed = true;
         }
         foreach (var server in _servers.Entries)
-            if (!_serverViews.ContainsKey(server)) AddRow(server);
+            if (!_serverEntries.ContainsKey(server)) AddRow(server);
         if (force || changed || previous != _syncProblem) ShowServerHint();
     }
 
     private void ShowServerHint()
     {
         ServerHint.Text = _syncProblem ? "Some instance lists couldn’t sync. Retrying…"
-            : _serverViews.Count == 0 && !ServerForm.IsVisible ? "Use + to add a Java server." : "";
+            : _serverEntries.Count == 0 && !ServerForm.IsVisible ? "Use + to add a Java server." : "";
         RefreshServers.IsEnabled = true;
     }
 
@@ -132,31 +185,54 @@ public partial class MainWindow
 
     private void AddRow(JavaServer server, bool first = false)
     {
-        var row = new ServerRow(server, target => _ = LaunchAsync(target));
-        _serverViews.Add(server, row);
-        ServerRows.Children.Insert(first ? 0 : ServerRows.Children.Count, row);
-        row.Remove.Click += (_, _) => ConfirmServerRemoval(server, row);
-        _ = RefreshRowAsync(server, row);
+        var entry = new ServerEntry(server);
+        _serverEntries.Add(server, entry);
+        ServerRows.Items.Insert(first ? 0 : ServerRows.ItemCount, entry);
+        _ = RefreshRowAsync(entry);
+    }
+
+    private ServerRow CreateRow(ServerEntry entry)
+    {
+        var row = new ServerRow(entry.Server, target => { if (!entry.Removed) _ = LaunchAsync(target); })
+        {
+            Margin = new Thickness(0, 0, 0, 12)
+        };
+        row.Remove.Click += (_, _) => ConfirmServerRemoval(entry, row);
+        row.AttachedToVisualTree += (_, _) =>
+        {
+            entry.VisibleRow = row;
+            if (entry.LastStatus != null) row.UpdateStatus(entry.LastStatus);
+            if (entry.Unavailable) row.Status.Text = "Unavailable";
+        };
+        row.DetachedFromVisualTree += (_, _) =>
+        {
+            if (entry.VisibleRow == row) entry.VisibleRow = null;
+            row.ReleaseIcon();
+        };
+        if (entry.Confirming) ConfirmServerRemoval(entry, row, focus: false);
+        return row;
     }
 
     private void RemoveRow(JavaServer server)
     {
-        if (!_serverViews.Remove(server, out var row)) return;
-        ServerRows.Children.Remove(row);
-        row.Dispose();
+        if (!_serverEntries.Remove(server, out var entry)) return;
+        entry.Removed = true;
+        ServerRows.Items.Remove(entry);
     }
 
-    private void ConfirmServerRemoval(JavaServer server, ServerRow row)
+    private void ConfirmServerRemoval(ServerEntry entry, ServerRow row, bool focus = true)
     {
+        var server = entry.Server;
         void Dismiss()
         {
+            entry.Confirming = false;
             row.HideConfirmation();
             row.Remove.Focus();
         }
 
         void Confirm()
         {
-            if (_instances == null || row.Removed) return;
+            if (_instances == null || entry.Removed) return;
             try { _instances.Remove(_servers, server); }
             catch (Exception ex) when (InstanceServers.FileError(ex))
             {
@@ -169,8 +245,9 @@ public partial class MainWindow
         }
 
         var (panel, cancel) = RemovalPrompt($"Remove {server.Address} from the launcher and both Minecraft versions?", Dismiss, Confirm);
+        entry.Confirming = true;
         row.ShowConfirmation(panel);
-        cancel.Focus();
+        if (focus) cancel.Focus();
     }
 
     private void OnRefreshServers(object? sender, RoutedEventArgs e)
@@ -181,31 +258,35 @@ public partial class MainWindow
 
     private void RefreshAll()
     {
-        foreach (var (server, row) in _serverViews) _ = RefreshRowAsync(server, row);
+        foreach (var entry in _serverEntries.Values) _ = RefreshRowAsync(entry);
     }
 
-    private async Task RefreshRowAsync(JavaServer server, ServerRow row)
+    private async Task RefreshRowAsync(ServerEntry entry)
     {
-        if (row.Busy) return;
-        row.Busy = true;
+        if (entry.Busy) return;
+        entry.Busy = true;
         var ct = _stopServers.Token;
         try
         {
             await _slots.WaitAsync(ct);
             try
             {
-                if (row.Removed) return;
-                var result = await server.QueryAsync(ct);
-                if (!row.Removed) row.UpdateStatus(result);
+                if (entry.Removed) return;
+                var result = await entry.Server.QueryAsync(ct);
+                if (entry.Removed) return;
+                entry.LastStatus = result;
+                entry.Unavailable = false;
+                entry.VisibleRow?.UpdateStatus(result);
             }
             finally { _slots.Release(); }
         }
         catch (Exception ex) when (ex is IOException or System.Net.Sockets.SocketException
             or OperationCanceledException or InvalidDataException or JsonException or ArgumentException)
         {
-            if (!row.Removed) row.Status.Text = "Unavailable";
+            entry.Unavailable = true;
+            if (!entry.Removed && entry.VisibleRow is { } row) row.Status.Text = "Unavailable";
         }
-        finally { row.Busy = false; }
+        finally { entry.Busy = false; }
     }
 
     internal sealed class ServerRow : Grid, IDisposable
@@ -215,12 +296,13 @@ public partial class MainWindow
             TextTrimming = TextTrimming.CharacterEllipsis };
         private readonly TextBlock _title = new() { FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
         private readonly Image _icon = new();
+        private byte[]? _iconBytes;
         private readonly TextBlock _fallback = new() { Text = "◆", Foreground = Accent.BrushFor("#FF4149"),
             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         private readonly JavaServer _server;
         private readonly Grid _target;
         private StackPanel? _confirmation;
-        public bool Busy, Removed;
+        private bool _removed;
 
         public void ShowConfirmation(StackPanel panel)
         {
@@ -251,11 +333,11 @@ public partial class MainWindow
             target.DoubleTapped += (_, e) =>
             {
                 e.Handled = true;
-                if (!Removed) join(server);
+                if (!_removed) join(server);
             };
             target.KeyDown += (_, e) =>
             {
-                if (e.Key != Key.Enter || Removed) return;
+                if (e.Key != Key.Enter || _removed) return;
                 e.Handled = true;
                 join(server);
             };
@@ -278,11 +360,14 @@ public partial class MainWindow
                 _title.Text = status.Description.Length > 0 ? status.Description : _server.Address;
             Status.Text = status.Count;
             ToolTip.SetTip(_title, $"{_title.Text}\n{_server.Address}\nDouble-click to join");
-            var old = _icon.Source as Bitmap;
-            _icon.Source = null;
-            _fallback.IsVisible = true;
-            old?.Dispose();
+            if (status.Icon.AsSpan().SequenceEqual(_iconBytes))
+            {
+                _iconBytes = status.Icon;
+                return;
+            }
+            ReleaseIcon();
             if (status.Icon == null) return;
+            _iconBytes = status.Icon;
             try
             {
                 using var stream = new MemoryStream(status.Icon);
@@ -292,10 +377,19 @@ public partial class MainWindow
             catch (Exception) { /* An invalid server image leaves the default icon in place. */ }
         }
 
+        internal void ReleaseIcon()
+        {
+            _iconBytes = null;
+            var old = _icon.Source as Bitmap;
+            _icon.Source = null;
+            _fallback.IsVisible = true;
+            old?.Dispose();
+        }
+
         public void Dispose()
         {
-            Removed = true;
-            (_icon.Source as Bitmap)?.Dispose();
+            _removed = true;
+            ReleaseIcon();
         }
     }
 }

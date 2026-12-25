@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1254" height="1254" viewBox="0 0 1254 1254">
+  <title>Redacted Client</title>
+  <defs>
+    <linearGradient id="scarlet" gradientUnits="userSpaceOnUse" x1="301" y1="155" x2="619" y2="1000">
+      <stop stop-color="#ff343e"/>
+      <stop offset=".34" stop-color="#ee192e"/>
+      <stop offset=".72" stop-color="#cc0827"/>
+      <stop offset="1" stop-color="#b30523"/>
+    </linearGradient>
+    <linearGradient id="frost" x1="0" y1="0" x2=".28" y2="1">
+      <stop stop-color="#fcfcff"/>
+      <stop offset=".6" stop-color="#eaeaf2"/>
+      <stop offset="1" stop-color="#dcdfe9"/>
+    </linearGradient>
+    <linearGradient id="overlap" gradientUnits="userSpaceOnUse" x1="415" y1="824" x2="440" y2="1105">
+      <stop stop-color="#b6bbc9"/>
+      <stop offset=".27" stop-color="#f5f5fa"/>
+      <stop offset=".61" stop-color="#eaeaf2"/>
+      <stop offset="1" stop-color="#dcdfe9"/>
+    </linearGradient>
+    <linearGradient id="pines" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#78041b"/>
+      <stop offset="1" stop-color="#510619"/>
+    </linearGradient>
+  </defs>
+
+  <path fill="#101012" fill-rule="evenodd" d="
+    M71 245 Q71 239 75 235 L166 140 Q170 136 176 136 H689 Q696 136 701 141
+    L808 248 Q813 253 813 260 V376 H1090 Q1097 376 1102 381 L1179 458
+    Q1184 463 1184 470 V599 Q1184 616 1167 616 H1014 Q1006 616 1002 610
+    L962 556 H809 V599 Q809 606 804 611 L719 705 Q714 710 707 710
+    H600 L786 946 H939 L1007 873 Q1012 868 1019 868 H1167 Q1184 868 1184 885
+    V1025 Q1184 1032 1179 1037 L1096 1120 Q1091 1125 1084 1125 H496
+    Q489 1125 484 1120 L397 1028 Q392 1023 392 1016 V790 L304 685 H278
+    V1082 Q278 1089 273 1094 L247 1120 Q242 1125 235 1125 H115 Q108 1125 103 1120
+    L76 1093 Q71 1088 71 1081 Z
+    M278 320 H544 L572 348 V382 L459 495 H278 Z"/>
+
+  <path fill="url(#overlap)" d="M412 812 L541 966 H947 L1020 888 H1164 V1023 L1083 1105
+    H1061 L1124 1016 H1090 L1028 1105 H999 L1062 1016 H1028 L965 1105 H498 L412 1013 Z"/>
+  <path fill="url(#scarlet)" d="M91 245 L177 155 H687 L793 261 V377 H593 V341 L552 300
+    H258 V515 H442 V625 H635 L701 555 H789 V596 L704 691 H559 L763 949 H548
+    L313 666 H258 V1081 L235 1105 H117 L91 1080 Z"/>
+  <path fill="url(#frost)" d="M457 524 L583 396 H1088 L1163 472 V597 H1019
+    L970 538 H693 L628 610 H457 Z"/>
+
+  <path fill="#fff0d6" d="M171 741h33v33h-33z M119 790h11v11h-11z M222 821h10v10h-10z"/>
+  <path fill="url(#pines)" d="
+    M91 972 H108 V962 H120 V949 H132 V939 H144 V930 H108 V918 H120 V906 H132 V895 H144
+    V883 H124 V872 H136 V859 H147 V831 H159 V855 H168 V869 H180 V881 H159 V894 H171
+    V906 H182 V918 H194 V930 H159 V940 H171 V951 H184 V962 H194 V974 H198 V992
+    H159 V1017 H172 V1029 H193 V1041 H216 V1021 H193 V1009 H205 V999 H216 V991
+    H193 V978 H205 V967 H216 V958 H204 V946 H216 V936 H204 V925 H215 V904 H226
+    V925 H237 V936 H244 V948 H234 V958 H247 V967 H235 V977 H246 V989 H234 V998
+    H246 V1006 H258 V1021 H233 V1049 H246 V1062 H258 V1081 L235 1105 H117 L91 1080
+    V1042 H108 V1028 H136 V992 H91 Z"/>
+</svg>

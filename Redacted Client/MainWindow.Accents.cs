@@ -42,7 +42,7 @@ public partial class MainWindow
         ("Red", "#FF353D"), ("Orange", "#FF8435"), ("Gold", "#FFCC35"), ("Green", "#35FF83"),
         ("Cyan", "#35E4FF"), ("Blue", "#357BFF"), ("Violet", "#9E35FF"), ("Pink", "#FF359E")
     ];
-    private string _accentDraft = "Red";
+    private string _accentDraft = "";
 
     private void InitializeAccents()
     {
@@ -67,6 +67,7 @@ public partial class MainWindow
     private void PreviewAccent(string name)
     {
         int index = Math.Max(0, Array.FindIndex(Presets, p => p.Name == name));
+        if (_accentDraft == Presets[index].Name) return;
         _accentDraft = Presets[index].Name;
         for (int i = 0; i < Presets.Length; i++)
             ((Button)AccentChoices.Children[i]).BorderBrush = i == index ? Brushes.White : Brushes.Transparent;

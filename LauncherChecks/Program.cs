@@ -14,6 +14,16 @@ AppBuilder.Configure<App>().UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOp
 {
     UseHeadlessDrawing = false
 }).SetupWithoutStarting();
+if (args is ["--memory", var version])
+{
+    PerformanceChecks.MeasureMemory(GameRelease.Choices.Single(r => r.Id == version));
+    return;
+}
+if (args is ["--benchmark"])
+{
+    PerformanceChecks.Run();
+    return;
+}
 if (ReleaseNews.Parse("[]").Length != 0) throw new Exception("Expected empty release feed.");
 var news = ReleaseNews.Parse("""
     [
@@ -76,15 +86,27 @@ if (args.Contains("--check-join"))
         }
     }
 }
+static void WaitForServers(MainWindow window)
+{
+    var started = System.Diagnostics.Stopwatch.StartNew();
+    while (!window.ServersReady.IsCompleted)
+    {
+        if (started.Elapsed > TimeSpan.FromSeconds(15)) throw new TimeoutException("Server startup timed out.");
+        Dispatcher.UIThread.RunJobs();
+        Thread.Sleep(1);
+    }
+    window.ServersReady.GetAwaiter().GetResult();
+}
 if (args.Contains("--sync-installed"))
 {
     var live = new MainWindow(null) { Width = 1000, Height = 600 };
     live.Show();
+    WaitForServers(live);
     Dispatcher.UIThread.RunJobs();
     live.UpdateLayout();
-    var rows = live.FindControl<StackPanel>("ServerRows")!;
+    var rows = live.FindControl<ItemsControl>("ServerRows")!;
     var hint = live.FindControl<TextBlock>("ServerHint")!;
-    Console.WriteLine($"{rows.Children.Count} servers. {hint.Text}");
+    Console.WriteLine($"{rows.ItemCount} servers. {hint.Text}");
     using var page = new RenderTargetBitmap(new PixelSize(1000, 600));
     page.Render(live);
     page.Save(Path.Combine(AppContext.BaseDirectory, "servers.png"), new PngBitmapEncoderOptions());
@@ -97,9 +119,12 @@ testList.Add(JavaServer.Parse("127.0.0.1:25579", "Example")!);
 var instanceFiles = GameRelease.Choices.Select(version =>
     Path.Combine(Directory.CreateDirectory(Path.Combine(skinRoot.FullName, "instances", version.Id)).FullName, "servers.dat")).ToArray();
 var window = new MainWindow(skinRoot.FullName) { Width = 1000, Height = 600 };
+if (window.Icon is null) throw new Exception("Missing window and tray icon.");
 window.Show();
+WaitForServers(window);
 Dispatcher.UIThread.RunJobs();
 window.UpdateLayout();
+if (!window.Animating) throw new Exception("Home animations should start enabled.");
 var forest = window.GetVisualDescendants().OfType<DuskForest>().Single();
 if (forest.IsHitTestVisible) throw new Exception("Background intercepts input.");
 byte[] CaptureForest()
@@ -132,6 +157,8 @@ using (var scene = SkiaSharp.SKBitmap.Decode(initialForest))
 T Find<T>(string name) where T : Control => window.FindControl<T>(name)!;
 void ClickButton(string name)
 {
+    Dispatcher.UIThread.RunJobs();
+    window.UpdateLayout();
     var button = Find<Button>(name);
     var center = button.TranslatePoint(new Rect(button.Bounds.Size).Center, window)!.Value;
     window.MouseDown(center, MouseButton.Left);
@@ -142,8 +169,9 @@ void ClickButton(string name)
 var detailPage = Find<Border>("DetailPage");
 var testServer = JavaServer.Parse("play.example.org:25579", "Example")!;
 var joinsRequested = new List<JavaServer>();
-var serverRows = Find<StackPanel>("ServerRows");
-var savedRow = serverRows.Children.OfType<MainWindow.ServerRow>().Single();
+var serverRows = Find<ItemsControl>("ServerRows");
+MainWindow.ServerRow RowAt(int index) => serverRows.ContainerFromIndex(index)!.GetVisualDescendants().OfType<MainWindow.ServerRow>().Single();
+var savedRow = RowAt(0);
 var originalFiles = instanceFiles.Select(File.ReadAllBytes).ToArray();
 Button PromptButton(string text) => savedRow.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == text);
 Activate(savedRow.Remove);
@@ -161,20 +189,34 @@ Activate(savedRow.Remove);
 Activate(PromptButton("Remove"));
 ClickButton("RefreshServers");
 testList.Load();
-if (serverRows.Children.Count != 0 || testList.Entries.Count != 0 ||
+if (serverRows.ItemCount != 0 || testList.Entries.Count != 0 ||
     instanceFiles.Any(path => ((fNbt.NbtList)new fNbt.NbtFile(path).RootTag.Get("servers")!).Count != 0))
     throw new Exception("Confirmed server removal failed.");
 Console.WriteLine("Server Cancel, Escape, and removal across both instances passed.");
 var emptyList = File.ReadAllBytes(instanceFiles[0]);
 File.WriteAllBytes(instanceFiles[0], originalFiles[0]);
 ClickButton("RefreshServers");
-if (serverRows.Children.Count != 1) throw new Exception("Instance addition missing from sidebar.");
+if (serverRows.ItemCount != 1) throw new Exception("Instance addition missing from sidebar.");
 File.WriteAllBytes(instanceFiles[1], emptyList);
 ClickButton("RefreshServers");
-if (serverRows.Children.Count != 0) throw new Exception("Deleted server still visible.");
+if (serverRows.ItemCount != 0) throw new Exception("Deleted server still visible.");
 using (var serverRow = new MainWindow.ServerRow(testServer, joinsRequested.Add))
 {
-    serverRows.Children.Add(serverRow);
+    serverRows.Items.Add(serverRow);
+    window.UpdateLayout();
+    using (var iconStream = typeof(PlayerModel).Assembly.GetManifestResourceStream("fallback.png")!)
+    using (var iconBytes = new MemoryStream())
+    {
+        iconStream.CopyTo(iconBytes);
+        serverRow.UpdateStatus(new ServerStatus("Test", "1 online", iconBytes.ToArray()));
+        var image = serverRow.GetVisualDescendants().OfType<Image>().Single();
+        var firstIcon = image.Source;
+        serverRow.UpdateStatus(new ServerStatus("Test", "2 online", iconBytes.ToArray()));
+        if (firstIcon == null || firstIcon != image.Source || serverRow.Status.Text != "2 online")
+            throw new Exception("Identical server icon was decoded again or status did not update.");
+        serverRow.UpdateStatus(new ServerStatus("Test", "Online", null));
+        if (image.Source != null) throw new Exception("Stale server icon.");
+    }
     window.UpdateLayout();
     var joinPoint = serverRow.TranslatePoint(new Point(18, 15), window)!.Value;
     void ClickAt(Point location)
@@ -191,9 +233,30 @@ using (var serverRow = new MainWindow.ServerRow(testServer, joinsRequested.Add))
     ClickAt(removePoint);
     ClickAt(removePoint);
     if (joinsRequested.Count != 1) throw new Exception("Remove triggered a join.");
-    serverRows.Children.Remove(serverRow);
+    serverRows.Items.Remove(serverRow);
     Console.WriteLine("Server double-click and separate remove action passed.");
 }
+// Exercise the real row template with local responses, without contacting any hosts.
+for (int i = 0; i < 100; i++)
+    serverRows.Items.Add(new MainWindow.ServerEntry(testServer with { Name = $"Example {i}" })
+        { LastStatus = new ServerStatus("Test", $"{i} online", null) });
+Dispatcher.UIThread.RunJobs();
+window.UpdateLayout();
+if (serverRows.GetRealizedContainers().Count() >= 25 || RowAt(0).Status.Text != "0 online")
+    throw new Exception("Server list eagerly created off-screen rows or lost the initial status.");
+serverRows.ScrollIntoView(99);
+Dispatcher.UIThread.RunJobs();
+window.UpdateLayout();
+if (RowAt(99).Status.Text != "99 online" || serverRows.GetRealizedContainers().Count() >= 25 ||
+    serverRows.Items.OfType<MainWindow.ServerEntry>().Count(s => s.VisibleRow != null) >= 25)
+    throw new Exception("Server list did not restore the correct status after scrolling.");
+serverRows.ScrollIntoView(0);
+Dispatcher.UIThread.RunJobs();
+window.UpdateLayout();
+if (RowAt(0).Status.Text != "0 online" || !RowAt(0).Remove.IsVisible)
+    throw new Exception("Returning to the first server did not restore its actions and status.");
+serverRows.Items.Clear();
+Console.WriteLine("Large server list and off-screen status checks passed.");
 foreach (int width in new[] { 800, 1280, 1000 })
 {
     window.Width = width;
@@ -247,7 +310,8 @@ Console.WriteLine($"Nametag font: {font?.Source ?? "built-in fallback"}");
 if (!wardrobe.IsEffectivelyVisible || !Find<Border>("WardrobeBar").IsEffectivelyVisible ||
     detailPage.Bounds != new Rect(14, 70, 972, 516)) throw new Exception("Wardrobe navigation failed.");
 var categories = wardrobe.FindControl<StackPanel>("Categories")!;
-var items = wardrobe.FindControl<StackPanel>("Items")!;
+var items = wardrobe.FindControl<ItemsControl>("Items")!;
+Button TileAt(int index) => items.ContainerFromIndex(index)!.GetVisualDescendants().OfType<Button>().Single();
 var doll = wardrobe.FindControl<PlayerPreview>("Doll")!;
 var filter = wardrobe.FindControl<TextBox>("Filter")!;
 void Activate(Control button)
@@ -258,48 +322,42 @@ void Activate(Control button)
     Dispatcher.UIThread.RunJobs();
     window.UpdateLayout();
 }
-if (categories.Children.Count != 7 || items.Children.Count == 0) throw new Exception("Wardrobe missing categories or skin.");
+if (categories.Children.Count != 7 || items.ItemCount == 0) throw new Exception("Wardrobe missing categories or skin.");
 PreviewPage("skins");
 var equip = wardrobe.FindControl<Button>("EquipSkin")!;
 var home = Find<PlayerPreview>("Avatar");
 foreach (int index in new[] { 0, 1, 2, 4, 5 })
 {
     Activate(categories.Children[index]);
-    if (items.Children.Count != 0 || equip.IsEnabled || !equip.IsEffectivelyVisible)
+    if (items.ItemCount != 0 || equip.IsEnabled || !equip.IsEffectivelyVisible)
         throw new Exception($"Unexpected starter items or equip state for slot {index}");
 }
 Activate(categories.Children[3]);
-if (items.Children.Count != 3) throw new Exception("Missing starter capes.");
-Activate(items.Children[0]);
+if (items.ItemCount != 3) throw new Exception("Missing starter capes.");
+var firstTile = TileAt(0);
+Activate(firstTile);
+if (TileAt(0) != firstTile) throw new Exception("Preview rebuilt the inventory.");
 var mantle = doll.Model.Cape?.ToArray() ?? throw new Exception("Missing cape preview.");
 if (home.Model.Cape != null) throw new Exception("Preview leaked to Home.");
 Activate(equip);
 if (home.Model.Cape == null || !home.Model.Cape.SequenceEqual(mantle)) throw new Exception("Cape equip failed.");
 Activate(equip);
 if (home.Model.Cape != null || doll.Model.Cape != null) throw new Exception("Cape removal failed.");
-Activate(items.Children[0]);
+Activate(TileAt(0));
 Activate(equip);
 PreviewPage("wardrobe");
+var glacier = TileAt(1).DataContext;
 filter.Text = "glacier";
 Dispatcher.UIThread.RunJobs();
 window.UpdateLayout();
-if (items.Children.Count != 1) throw new Exception("Cosmetic search failed.");
-Activate(items.Children[0]);
+if (items.ItemCount != 1 || !ReferenceEquals(TileAt(0).DataContext, glacier)) throw new Exception("Cosmetic search failed.");
+Activate(TileAt(0));
 if (doll.Model.Cape == null || doll.Model.Cape.SequenceEqual(mantle) ||
     home.Model.Cape == null || !home.Model.Cape.SequenceEqual(mantle))
     throw new Exception("Trying on another cape changed the saved outfit.");
 Activate(categories.Children[6]);
-if (!wardrobe.FindControl<Button>("FindSkin")!.IsEffectivelyVisible || equip.IsEnabled ||
+if (!wardrobe.FindControl<Button>("ImportButton")!.IsEffectivelyVisible || equip.IsEnabled ||
     equip.Content as string != "Equipped") throw new Exception("Incorrect initial skin state.");
-var catalog = MineSkin.Results("""
-    {"skins":[
-      {"name":"Fox","url":"http://textures.minecraft.net/texture/5ce3d0f1a7476920b30b4399b59bc0faf2f538886a854a38674cc8d51698d5d8"},
-      {"name":null,"texture":"60911a028701ccac5672fee3266be7ae065ba81bcff62ad0c7994bb06b423d21"},
-      {"texture":"../invalid"}
-    ]}
-    """).ToArray();
-if (catalog.Length != 2 || catalog.Any(s => s.Texture.Scheme != "https" || s.Texture.Host != "textures.minecraft.net"))
-    throw new Exception("Unexpected public skin results.");
 var before = doll.Model.Pixels.ToArray();
 var origin = doll.TranslatePoint(new Rect(doll.Bounds.Size).Center, window)!.Value;
 window.MouseDown(origin, MouseButton.Left);
@@ -312,7 +370,7 @@ var folder = wardrobe.FolderFor(null);
 Directory.CreateDirectory(folder);
 File.WriteAllBytes(Path.Combine(folder, "Fixture.png"), sample.Png);
 Activate(categories.Children[6]);
-Activate(items.Children[1]);
+Activate(TileAt(1));
 wardrobe.FindControl<CheckBox>("Slim")!.IsChecked = true;
 Activate(wardrobe.FindControl<Button>("EquipSkin")!);
 if (Find<PlayerPreview>("Avatar").Equipped?.Name != "Fixture" || !Find<PlayerPreview>("Avatar").Model.Slim)
@@ -322,14 +380,36 @@ if (equip.IsEnabled || equip.Content as string != "Equipped") throw new Exceptio
 var spareSkin = Path.Combine(folder, "Spare.png");
 File.WriteAllBytes(spareSkin, sample.Png);
 Activate(wardrobe.FindControl<Button>("TrashButton")!);
-if (items.Children.Count != 1) throw new Exception("Default or equipped skin could be removed.");
-Activate(items.Children[0]);
+if (items.ItemCount != 1) throw new Exception("Default or equipped skin could be removed.");
+Activate(TileAt(0));
 Activate(wardrobe.FindControl<Button>("ConfirmDelete")!);
 Activate(wardrobe.FindControl<Button>("CancelDelete")!);
 if (!File.Exists(spareSkin)) throw new Exception("Cancelling deletion removed a skin.");
 if (args.Contains("--preview")) PreviewPage("equip");
+if (!ReferenceEquals(doll.Model.Pixels, home.Model.Pixels) || ReferenceEquals(doll.Model, home.Model))
+    throw new Exception("Preview buffer or outfit isolation failed.");
+var lastSkin = EquippedSkin.Capture("Last", new PlayerModel());
+for (int i = 0; i < 80; i++)
+    File.WriteAllBytes(Path.Combine(folder, $"Test{i:00}.png"), i == 79 ? lastSkin.Png : sample.Png);
+Activate(categories.Children[6]);
+if (items.ItemCount != 83 || items.GetRealizedContainers().Count() >= 20)
+    throw new Exception("Off-screen wardrobe items consumed controls.");
+items.ScrollIntoView(82);
+Dispatcher.UIThread.RunJobs();
+window.UpdateLayout();
+Activate(TileAt(82));
+if (!doll.Model.Skin.SequenceEqual(SkinTexture.Fallback) || !home.Model.Skin.SequenceEqual(testSkin.Skin))
+    throw new Exception("A recycled button previewed the wrong skin or changed Home.");
+filter.Text = "Test03";
+Dispatcher.UIThread.RunJobs();
+window.UpdateLayout();
+if (items.ItemCount != 1) throw new Exception("Filtering a scrolled wardrobe failed.");
+Activate(TileAt(0));
+if (!doll.Model.Skin.SequenceEqual(testSkin.Skin)) throw new Exception("Filtered preview did not update.");
+Console.WriteLine("Large wardrobe, scrolling, filtering and shared render buffers passed.");
 ClickButton("HomeTab");
-Console.WriteLine("Wardrobe navigation, previews, MineSkin parsing and deletion cancellation passed.");
+if (items.ItemCount != 0) throw new Exception("Closing the wardrobe retained the inventory.");
+Console.WriteLine("Wardrobe navigation, previews, local filtering and deletion cancellation passed.");
 if (detailPage.IsVisible || sidebar.Child != editor) throw new Exception("Wardrobe lost the Home editor.");
 if (Find<Button>("SettingsButton").Content is not PathIcon { IsEffectivelyVisible: true })
     throw new Exception("Missing settings icon.");
@@ -338,6 +418,10 @@ var ram = Find<Slider>("RamSlider");
 var trayToggle = Find<ToggleSwitch>("TraySetting");
 var gpu = Find<ToggleSwitch>("GpuSetting");
 var pauseNews = Find<ToggleSwitch>("PauseNewsSetting");
+var reduceMotion = Find<ToggleSwitch>("ReduceMotionSetting");
+var searchDrives = Find<ToggleSwitch>("SearchAllDrivesSetting");
+if (window.Animating || reduceMotion.IsChecked != false || searchDrives.IsChecked != false)
+    throw new Exception("Settings should suspend animations and default performance toggles to off.");
 if (pauseNews.IsChecked != false) throw new Exception("Release checks should start enabled.");
 var runtimeTarget = Find<ComboBox>("JavaTarget");
 if (gpu.IsChecked != true || runtimeTarget.ItemCount != GameRelease.Choices.Length)
@@ -375,7 +459,9 @@ runtimeTarget.SelectedIndex = 1;
 if (gpu.IsChecked != false || ram.Value != 1.5) throw new Exception("Runtime change reset shared settings.");
 Find<TextBox>("GameInput").Text = "--width 1280";
 ClickButton("SaveSettingsButton");
-if (Find<Grid>("SettingsOverlay").IsVisible) throw new Exception("Settings did not save.");
+if (Find<Grid>("SettingsOverlay").IsVisible)
+    throw new Exception($"Settings did not save. {Find<TextBlock>("SettingsError").Text}");
+if (!window.Animating) throw new Exception("Closing Settings should resume animations.");
 var instanceButtons = Find<StackPanel>("InstanceList").Children;
 if (instanceButtons.Count != 2 || !Find<Button>("GitHubButton").IsEffectivelyVisible)
     throw new Exception("Missing sidebar controls.");
@@ -411,13 +497,21 @@ using (var redSky = SkiaSharp.SKBitmap.Decode(CaptureForest()))
 ram.Value = 1;
 trayToggle.IsChecked = false;
 gpu.IsChecked = true;
+reduceMotion.IsChecked = searchDrives.IsChecked = true;
 ClickButton("DiscardSettingsButton");
 ClickButton("SettingsButton");
-if (!BlueSky() || accentBrush.Color != chosenAccent || ram.Value != 1.5 || trayToggle.IsChecked != true || gpu.IsChecked != false)
+if (!BlueSky() || accentBrush.Color != chosenAccent || ram.Value != 1.5 || trayToggle.IsChecked != true || gpu.IsChecked != false ||
+    reduceMotion.IsChecked != false || searchDrives.IsChecked != false)
     throw new Exception("Cancel changed saved preferences.");
-ClickButton("DiscardSettingsButton");
+reduceMotion.IsChecked = searchDrives.IsChecked = true;
+Activate(colors.Children[0]);
+window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+Dispatcher.UIThread.RunJobs();
+if (Find<Grid>("SettingsOverlay").IsVisible || !window.Animating || accentBrush.Color != chosenAccent)
+    throw new Exception("Escape did not discard the preview.");
 var savedOptions = new CmlLib.Core.ProcessBuilder.MLaunchOption();
 var preferences = LauncherSettings.Load(Path.Combine(skinRoot.FullName, "settings.json"));
+if (preferences.ReduceMotion || preferences.SearchAllDrives) throw new Exception("Dismissed settings persisted.");
 if (!preferences.PauseNews) throw new Exception("Release pause did not persist.");
 if (preferences.AccentName != "Blue") throw new Exception("Accent did not persist.");
 if (preferences.PreferDiscreteGpu) throw new Exception("GPU opt-out did not persist.");
@@ -458,15 +552,31 @@ if (window.WindowState != WindowState.FullScreen) throw new Exception("Fullscree
 ClickButton("MaximizeWindow");
 if (window.WindowState != WindowState.Normal) throw new Exception("Restore failed.");
 ClickButton("MinimizeWindow");
-if (window.WindowState != WindowState.Minimized) throw new Exception("Minimize failed.");
+if (window.WindowState != WindowState.Minimized || window.Animating) throw new Exception("Minimize failed.");
 window.WindowState = WindowState.Normal;
 window.UpdateLayout();
 window.Closing += window.HideToTray;
 ClickButton("CloseWindow");
-if (window.IsVisible) throw new Exception("Hide to tray failed.");
+if (window.IsVisible || window.Animating) throw new Exception("Hide to tray failed.");
 window.RestoreFromTray();
-if (!window.IsVisible) throw new Exception("Tray restore failed.");
+if (!window.IsVisible || !window.Animating) throw new Exception("Tray restore failed.");
 window.Closing -= window.HideToTray;
+ClickButton("SettingsButton");
+if (reduceMotion.IsChecked != false || searchDrives.IsChecked != false)
+    throw new Exception("Escape changed the next settings draft.");
+searchDrives.BringIntoView();
+Dispatcher.UIThread.RunJobs();
+window.UpdateLayout();
+PreviewPage("performance-settings");
+Activate(reduceMotion);
+Activate(searchDrives);
+if (reduceMotion.IsChecked != true || searchDrives.IsChecked != true)
+    throw new Exception($"Performance preferences could not be toggled. Motion {reduceMotion.IsChecked}, drives {searchDrives.IsChecked}.");
+ClickButton("SaveSettingsButton");
+var performance = LauncherSettings.Load(Path.Combine(skinRoot.FullName, "settings.json"));
+if (window.Animating || !performance.ReduceMotion || !performance.SearchAllDrives)
+    throw new Exception("Performance preferences did not apply on save.");
+Console.WriteLine("Animation lifecycle, performance preferences, Cancel and Escape passed.");
 window.Close();
 Console.WriteLine("Custom window controls passed.");
 var reopened = new MainWindow(skinRoot.FullName);
@@ -474,6 +584,8 @@ if (reopened.FindControl<TextBlock>("JavaSummary")!.Text != "25")
     throw new Exception("Selected instance did not persist.");
 if (!reopened.CloseToTray) throw new Exception("Saved tray preference did not persist.");
 reopened.Show();
+WaitForServers(reopened);
+if (reopened.Animating) throw new Exception("Reduce motion did not survive restart.");
 var restored = reopened.FindControl<PlayerPreview>("Avatar")!;
 if (!restored.Model.Skin.SequenceEqual(testSkin.Skin) || !restored.Model.Slim)
     throw new Exception("Saved skin did not reopen.");
@@ -488,10 +600,48 @@ Console.WriteLine("Settings icon, avatar alignment and launch progress passed.")
 var scratch = Directory.CreateTempSubdirectory("RedactedInstallCheck-");
 try
 {
+    var jar = Path.Combine(scratch.FullName, "font.jar");
+    using (var archive = System.IO.Compression.ZipFile.Open(jar, System.IO.Compression.ZipArchiveMode.Create))
+    using (var stream = archive.CreateEntry("assets/minecraft/textures/font/ascii.png").Open())
+    using (var atlas = new SkiaSharp.SKBitmap(128, 128))
+    {
+        atlas.Erase(SkiaSharp.SKColors.White);
+        using var encoded = atlas.Encode(SkiaSharp.SKEncodedImageFormat.Png, 100);
+        encoded.SaveTo(stream);
+    }
+    var loaded = GameFont.Read(jar);
+    if (loaded == null || GameFont.Read(jar) != loaded) throw new Exception("Unchanged game font was reloaded.");
+    using (var archive = System.IO.Compression.ZipFile.Open(jar, System.IO.Compression.ZipArchiveMode.Update))
+        archive.Comment = "Archive with a comment";
+    if (GameFont.Read(jar)?.Get('W')?.Width != 8) throw new Exception("Font fallback for commented JAR failed.");
+    var largeJar = Path.Combine(scratch.FullName, "many-entries.jar");
+    using (var archive = System.IO.Compression.ZipFile.Open(largeJar, System.IO.Compression.ZipArchiveMode.Create))
+    {
+        archive.CreateEntry(new string('x', 640));
+        for (int i = 0; i < 4000; i++) archive.CreateEntry($"unused/{i}");
+        using var entry = archive.CreateEntry("assets/minecraft/textures/font/ascii.png",
+            System.IO.Compression.CompressionLevel.NoCompression).Open();
+        using var source = System.IO.Compression.ZipFile.OpenRead(jar);
+        using var png = source.Entries[0].Open();
+        png.CopyTo(entry);
+    }
+    long beforeRead = GC.GetAllocatedBytesForCurrentThread();
+    var largeFont = GameFont.Read(largeJar);
+    if (largeFont?.Get('W')?.Width != 8 || GC.GetAllocatedBytesForCurrentThread() - beforeRead > 512 * 1024)
+        throw new Exception("Font lookup indexed the entire archive or missed the stored PNG.");
+    File.WriteAllBytes(jar, [1, 2, 3]);
+    if (GameFont.Read(jar) != null) throw new Exception("Cached game font outlived its archive.");
+    Console.WriteLine("Game font reuse and invalidation passed.");
     foreach (var release in GameRelease.Choices)
     {
         var root = Path.Combine(scratch.FullName, release.Id);
         var runtime = Path.Combine(scratch.FullName, "runtime");
+        try
+        {
+            JavaRuntime.Find(release.Java, runtime, new CancellationToken(true), searchAllDrives: true);
+            throw new Exception("Java search ignored cancellation.");
+        }
+        catch (OperationCanceledException) { }
         var fresh = GameInstallation.CreateLauncher(root, runtime, false);
         if (fresh.VersionLoader is LocalJsonVersionLoader || !fresh.FileExtractors.OfType<JavaFileExtractor>().Any())
             throw new Exception("Missing game or Java installer.");

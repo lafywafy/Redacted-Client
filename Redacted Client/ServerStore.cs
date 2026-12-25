@@ -28,13 +28,7 @@ internal sealed class ServerStore(string file)
 
     public void Remove(JavaServer server) => Save(Entries.Where(s => s != server).ToArray());
 
-    internal void Import(IEnumerable<JavaServer> incoming)
-    {
-        var merged = Entries.Concat(incoming).DistinctBy(s => s.Address).ToArray();
-        if (merged.Length != Entries.Count) Save(merged);
-    }
-
-    private void Save(JavaServer[] servers)
+    internal void Save(JavaServer[] servers)
     {
         WriteJson(file, servers);
         Entries = servers;
@@ -46,7 +40,7 @@ internal sealed class ServerStore(string file)
         string temp = file + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            File.WriteAllText(temp, JsonSerializer.Serialize(data));
+            File.WriteAllBytes(temp, JsonSerializer.SerializeToUtf8Bytes(data));
             File.Move(temp, file, overwrite: true);
         }
         finally { if (File.Exists(temp)) File.Delete(temp); }

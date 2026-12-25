@@ -6,8 +6,23 @@ namespace Redacted_Client;
 internal sealed class PlayerModel
 {
     public const int Width = 240, Height = 360;
-    public readonly int[] Pixels = new int[Width * Height];
-    private readonly double[] _depth = new double[Width * Height];
+    public readonly int[] Pixels;
+    private readonly double[] _depth;
+
+    public PlayerModel()
+    {
+        Pixels = new int[Width * Height];
+        _depth = new double[Width * Height];
+    }
+
+    // Both previews render serially on the UI thread and copy the finished frame to
+    // separate bitmaps. Only the scratch buffers can be shared, never the outfit.
+    internal PlayerModel(PlayerModel renderSource)
+    {
+        Pixels = renderSource.Pixels;
+        _depth = renderSource._depth;
+    }
+
     private static readonly int[] DefaultSkin = SkinTexture.Fallback;
     public int[] Skin = DefaultSkin;
     public int[]? Cape;
@@ -111,10 +126,12 @@ internal sealed class PlayerModel
                     p.Z + (q.Z - p.Z) * col / tw + (r.Z - p.Z) * row / th);
                 bool Empty(int col, int row) => col < 0 || row < 0 || col >= tw || row >= th ||
                     (texture[(ty + row) * 64 + tx + col] >> 24) == 0;
+                bool visible = false;
                 for (int row = 0; row < th; row++)
                 for (int col = 0; col < tw; col++)
                 {
                     if (Empty(col, row)) continue;
+                    visible = true;
                     void Edge(Vertex start, Vertex end)
                     {
                         var bottomEdge = new Vertex(start.X + inner.X - p.X, start.Y + inner.Y - p.Y,
@@ -126,6 +143,7 @@ internal sealed class PlayerModel
                     if (Empty(col, row - 1)) Edge(At(col, row), At(col + 1, row));
                     if (Empty(col, row + 1)) Edge(At(col, row + 1), At(col + 1, row + 1));
                 }
+                if (!visible) return;
             }
             double det = ax * by - ay * bx;
             if (Math.Abs(det) < .001) return;
@@ -133,23 +151,37 @@ internal sealed class PlayerModel
             int right = Math.Min(Width, (int)Math.Ceiling(p.X + Math.Max(0, ax) + Math.Max(0, bx)));
             int top = Math.Max(0, (int)(p.Y + Math.Min(0, ay) + Math.Min(0, by)));
             int bottom = Math.Min(Height, (int)Math.Ceiling(p.Y + Math.Max(0, ay) + Math.Max(0, by)));
+            // Adjacent screen pixels usually sample the same opaque texel. Its lighting
+            // is constant across the face. Translucent pixels still need the destination.
+            int lastOpaque = 0, shaded = 0;
+            double az = q.Z - p.Z, bz = r.Z - p.Z;
             for (int j = top; j < bottom; j++)
-            for (int i = left; i < right; i++)
             {
-                double dx = i + .5 - p.X, dy = j + .5 - p.Y;
-                double s = (dx * by - dy * bx) / det, t = (dy * ax - dx * ay) / det;
-                if (s < 0 || s >= 1 || t < 0 || t >= 1) continue;
-                int index = j * Width + i;
-                double z = p.Z + s * (q.Z - p.Z) + t * (r.Z - p.Z);
-                if (z <= _depth[index]) continue;
-                int color = texture[(ty + (int)(t * th)) * 64 + tx + (int)(s * tw)];
-                int alpha = (int)((uint)color >> 24);
-                if (alpha == 0) continue;
-                int previous = Pixels[index];
-                int Channel(int shift) => (int)(((color >> shift & 255) * light * alpha +
-                    (previous >> shift & 255) * (255 - alpha)) / 255);
-                Pixels[index] = (255 << 24) | Channel(16) << 16 | Channel(8) << 8 | Channel(0);
-                _depth[index] = z;
+                double dy = j + .5 - p.Y;
+                double dyBx = dy * bx, dyAx = dy * ax;
+                int index = j * Width + left;
+                for (int i = left; i < right; i++, index++)
+                {
+                    double dx = i + .5 - p.X;
+                    double s = (dx * by - dyBx) / det, t = (dyAx - dx * ay) / det;
+                    if (s < 0 || s >= 1 || t < 0 || t >= 1) continue;
+                    double z = p.Z + s * az + t * bz;
+                    if (z <= _depth[index]) continue;
+                    int color = texture[(ty + (int)(t * th)) * 64 + tx + (int)(s * tw)];
+                    int alpha = color >>> 24;
+                    if (alpha == 0) continue;
+                    if (color == lastOpaque) Pixels[index] = shaded;
+                    else
+                    {
+                        int previous = Pixels[index];
+                        int Channel(int shift) => (int)(((color >> shift & 255) * light * alpha +
+                            (previous >> shift & 255) * (255 - alpha)) / 255);
+                        int pixel = (255 << 24) | Channel(16) << 16 | Channel(8) << 8 | Channel(0);
+                        Pixels[index] = pixel;
+                        if (alpha == 255) { lastOpaque = color; shaded = pixel; }
+                    }
+                    _depth[index] = z;
+                }
             }
         }
     }

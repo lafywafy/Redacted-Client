@@ -11,16 +11,18 @@ namespace Redacted_Client;
 // keeps its original order, names, icons, pack preferences and unknown tags.
 internal sealed class InstanceServers(string root, string seenFile, params string[] versions)
 {
-    private (string Path, DateTime Modified)[]? _lastScan;
+    private (string Path, DateTime Modified, long Length)[]? _lastScan;
+    private IReadOnlyList<JavaServer>? _lastEntries;
 
     private string[] Files()
     {
-        if (!Directory.Exists(root)) return [];
-        return Directory.EnumerateDirectories(root)
-            .Where(d => versions.Length == 0 || versions.Contains(Path.GetFileName(d), StringComparer.OrdinalIgnoreCase))
-            .Where(d => !File.GetAttributes(d).HasFlag(FileAttributes.ReparsePoint))
-            .Order(StringComparer.OrdinalIgnoreCase)
-            .Select(d => Path.Combine(d, "servers.dat")).ToArray();
+        var directory = new DirectoryInfo(root);
+        if (!directory.Exists) return [];
+        return directory.EnumerateDirectories()
+            .Where(d => versions.Length == 0 || versions.Contains(d.Name, StringComparer.OrdinalIgnoreCase))
+            .Where(d => !d.Attributes.HasFlag(FileAttributes.ReparsePoint))
+            .Select(d => Path.Combine(d.FullName, "servers.dat"))
+            .Order(StringComparer.OrdinalIgnoreCase).ToArray();
     }
 
     private sealed record Snapshot(string[] Addresses, string[] Versions);
@@ -39,59 +41,75 @@ internal sealed class InstanceServers(string root, string seenFile, params strin
 
     internal void Remove(ServerStore store, JavaServer server)
     {
-        // Validate every file before changing any of them. Commit the launcher list last.
         var lists = Files().Select(file => new GameList(file)).ToArray();
         var seen = ReadSeen();
-        var changed = new Stack<GameList>();
-        _lastScan = null;
-        try
-        {
-            foreach (var list in lists)
-                if (list.Remove(server.Address)) changed.Push(list);
-            if (seen.Addresses.Contains(server.Address))
-                ServerStore.WriteJson(seenFile, seen with { Addresses = seen.Addresses.Except([server.Address]).ToArray() });
-            store.Remove(server);
-        }
-        catch
-        {
-            foreach (var list in changed) list.RollBack();
-            throw;
-        }
+        var removed = new HashSet<string> { server.Address };
+        foreach (var list in lists) list.Remove(removed);
+        Commit(store, lists, store.Entries.Where(s => s != server).ToArray(), seen,
+            seen with { Addresses = seen.Addresses.Except(removed).ToArray() });
     }
 
     internal bool Sync(ServerStore store, bool force = true)
     {
         var files = Files();
-        if (files.Length == 0) return true;
-        var stamps = files.Select(f => (f, File.GetLastWriteTimeUtc(f))).ToArray();
-        if (!force && _lastScan != null && stamps.SequenceEqual(_lastScan)) return true;
+        if (files.Length == 0) { _lastScan = null; return true; }
+        var stamps = files.Select(path =>
+        {
+            var file = new FileInfo(path);
+            return (path, file.LastWriteTimeUtc, file.Exists ? file.Length : -1);
+        }).ToArray();
+        if (!force && _lastEntries == store.Entries && _lastScan != null && stamps.SequenceEqual(_lastScan)) return true;
+        _lastScan = null;
         GameList[] lists;
         try { lists = files.Select(file => new GameList(file)).ToArray(); }
-        catch (Exception ex) when (FileError(ex)) { _lastScan = null; return false; }
+        catch (Exception ex) when (FileError(ex)) { return false; }
 
         // Respect launcher-only removals saved by older builds.
         var seen = ReadSeen();
         var known = seen.Addresses.ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var installed = files.Select(f => new FileInfo(f).Directory!.Name).ToArray();
+        var installed = files.Select(f => Path.GetFileName(Path.GetDirectoryName(f)!)).ToArray();
         var removed = new HashSet<string>();
         for (int i = 0; i < lists.Length; i++)
         {
             if (!lists[i].Exists || !seen.Versions.Contains(installed[i])) continue;
             removed.UnionWith(known.Except(lists[i].Visible.Select(s => s.Address)));
         }
-        _lastScan = null;
-        foreach (var server in store.Entries.Where(s => removed.Contains(s.Address)).ToArray())
-            Remove(store, server);
+        // A single Minecraft save can remove many servers. Merge the whole batch in memory
+        // and write each list at most once, even when the same save also added servers.
+        removed.IntersectWith(store.Entries.Select(s => s.Address));
         if (removed.Count > 0)
-            lists = files.Select(file => new GameList(file)).ToArray();
+            foreach (var list in lists) list.Remove(removed);
         var visible = lists.SelectMany(l => l.Visible).ToArray();
-        store.Import(visible.Where(s => !known.Contains(s.Address)));
-        foreach (var list in lists) list.Append(store.Entries);
-        var current = visible.Concat(store.Entries).Select(s => s.Address).Distinct().Order().ToArray();
-        if (!current.SequenceEqual(seen.Addresses) || !installed.SequenceEqual(seen.Versions))
-            ServerStore.WriteJson(seenFile, new Snapshot(current, installed));
+        var merged = store.Entries.Where(s => !removed.Contains(s.Address))
+            .Concat(visible.Where(s => !known.Contains(s.Address))).DistinctBy(s => s.Address).ToArray();
+        foreach (var list in lists) list.Append(merged);
+        var current = visible.Concat(merged).Select(s => s.Address).Distinct().Order().ToArray();
+        Commit(store, lists, merged, seen, new Snapshot(current, installed));
+        _lastEntries = store.Entries;
         _lastScan = stamps;
         return true;
+    }
+
+    private void Commit(ServerStore store, GameList[] lists, JavaServer[] entries, Snapshot before, Snapshot after)
+    {
+        _lastScan = null;
+        bool seenWritten = false;
+        try
+        {
+            foreach (var list in lists) list.SaveChanges();
+            if (!before.Addresses.SequenceEqual(after.Addresses) || !before.Versions.SequenceEqual(after.Versions))
+            {
+                ServerStore.WriteJson(seenFile, after);
+                seenWritten = true;
+            }
+            if (!entries.SequenceEqual(store.Entries)) store.Save(entries);
+        }
+        catch
+        {
+            foreach (var list in lists) list.RollBack();
+            if (seenWritten) ServerStore.WriteJson(seenFile, before);
+            throw;
+        }
     }
 
     internal static bool FileError(Exception ex) => ex is IOException or UnauthorizedAccessException
@@ -103,6 +121,7 @@ internal sealed class InstanceServers(string root, string seenFile, params strin
         private readonly byte[]? _original;
         public bool Exists => _original != null;
         private byte[]? _written;
+        private bool _changed;
         private readonly NbtFile _nbt = new(new NbtOptions(NbtFlavor.Java) { MaxAllocation = 64 * 1024 * 1024 });
         private readonly NbtList _list;
         private readonly Dictionary<string, NbtByte> _hidden = new();
@@ -136,7 +155,6 @@ internal sealed class InstanceServers(string root, string seenFile, params strin
         public void Append(IReadOnlyList<JavaServer> servers)
         {
             var addresses = Visible.Select(s => s.Address).ToHashSet();
-            bool changed = false;
             foreach (var server in servers)
             {
                 if (!addresses.Add(server.Address)) continue;
@@ -146,29 +164,32 @@ internal sealed class InstanceServers(string root, string seenFile, params strin
                     new NbtString("ip", server.Address),
                     new NbtString("name", server.Name.Length == 0 ? server.Address : server.Name)
                 });
-                changed = true;
+                _changed = true;
             }
-            if (changed) Save();
         }
 
-        public bool Remove(string address)
+        public void Remove(HashSet<string> addresses)
         {
-            var matches = _list.OfType<NbtCompound>().Where(entry =>
-                entry.Get("ip") is NbtString ip && JavaServer.Parse(ip.Value, "")?.Address == address).ToArray();
-            if (matches.Length == 0) return false;
-            foreach (var entry in matches) _list.Remove(entry);
-            Save();
-            return true;
+            Visible.RemoveAll(server => addresses.Contains(server.Address));
+            for (int i = _list.Count - 1; i >= 0; i--)
+            {
+                if (_list[i] is not NbtCompound entry || entry.Get("ip") is not NbtString ip ||
+                    JavaServer.Parse(ip.Value, "") is not { } server || !addresses.Contains(server.Address)) continue;
+                _list.RemoveAt(i);
+                _changed = true;
+            }
         }
 
         public void RollBack()
         {
-            if (_written != null && File.ReadAllBytes(_file).AsSpan().SequenceEqual(_written))
-                File.Replace(_file + ".redacted.bak", _file, null);
+            if (_written == null || !File.ReadAllBytes(_file).AsSpan().SequenceEqual(_written)) return;
+            if (_original == null) File.Delete(_file);
+            else File.Replace(_file + ".redacted.bak", _file, null);
         }
 
-        private void Save()
+        public void SaveChanges()
         {
+            if (!_changed) return;
             var bytes = _nbt.SaveToBuffer(_original == null ? NbtCompression.None : _nbt.FileCompression);
             string temp = _file + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
@@ -180,8 +201,8 @@ internal sealed class InstanceServers(string root, string seenFile, params strin
                     // Minecraft may have saved another version while we were merging.
                     if (!File.ReadAllBytes(_file).AsSpan().SequenceEqual(_original)) throw new IOException();
                     File.Replace(temp, _file, _file + ".redacted.bak");
-                    _written = bytes;
                 }
+                _written = bytes;
             }
             finally { if (File.Exists(temp)) File.Delete(temp); }
         }

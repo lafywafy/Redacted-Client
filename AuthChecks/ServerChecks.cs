@@ -139,6 +139,33 @@ internal static class ServerChecks
             File.WriteAllBytes(legacy, fresh.SaveToBuffer(NbtCompression.None));
             if (!reopened.Sync(store) || !store.Entries.Contains(host))
                 throw new Exception("Intentional re-add failed.");
+            // Minecraft can delete several rows and add another in one save.
+            var batch = new NbtFile(legacy);
+            var changed = (NbtList)batch.RootTag.Get("servers")!;
+            foreach (var row in changed.OfType<NbtCompound>().Where(r =>
+                         r.Get("ip")!.StringValue == host.Address || r.Get("ip")!.StringValue == alternate.Address).ToArray())
+                changed.Remove(row);
+            changed.Add(Row("new.example.org", "New"));
+            File.WriteAllBytes(legacy, batch.SaveToBuffer(NbtCompression.None));
+            var previousModern = File.ReadAllBytes(modern);
+            if (OperatingSystem.IsWindows())
+            {
+                var previousSeen = File.ReadAllBytes(seen);
+                using var locked = File.Open(Path.Combine(folder, "servers.json"), FileMode.Open, FileAccess.Read, FileShare.Read);
+                try { reopened.Sync(store); throw new Exception("Batch ignored a locked launcher list."); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+                if (!store.Entries.Contains(host) || !store.Entries.Contains(alternate) ||
+                    !File.ReadAllBytes(modern).SequenceEqual(previousModern) || !File.ReadAllBytes(seen).SequenceEqual(previousSeen))
+                    throw new Exception("Partial batch was not rolled back.");
+            }
+            if (!reopened.Sync(store, false) || store.Entries.Count != 3 || store.Entries.Contains(host) ||
+                store.Entries.Contains(alternate) || store.Entries.Last().Host != "new.example.org" ||
+                Rows(modern).Count != 4 || !File.ReadAllBytes(modern + ".redacted.bak").SequenceEqual(previousModern))
+                throw new Exception("Batch addition and removal failed.");
+            store.Add(host);
+            if (!reopened.Sync(store, false) || Rows(legacy).Count != 4)
+                throw new Exception("Cached instance scan ignored a launcher addition.");
+            Console.WriteLine("Batched additions, removals and retry passed.");
             byte[] damaged = [10,0,0,9,0,1];
             var before = File.ReadAllBytes(legacy);
             File.WriteAllBytes(modern, damaged);

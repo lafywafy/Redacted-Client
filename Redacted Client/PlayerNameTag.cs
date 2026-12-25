@@ -15,7 +15,12 @@ public sealed class PlayerNameTag : Control
     internal GameFont? GameFont
     {
         get;
-        set { field = value; InvalidateVisual(); }
+        set
+        {
+            if (field == value) return;
+            field = value;
+            InvalidateVisual();
+        }
     }
 
     public PlayerNameTag() => RenderOptions.SetEdgeMode(this, EdgeMode.Aliased);

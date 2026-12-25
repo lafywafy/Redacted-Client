@@ -4,12 +4,13 @@
     <TargetFramework>net11.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <ApplicationIcon>Assets\redactedclienticon-v2.ico</ApplicationIcon>
+    <ApplicationIcon>Assets\redactedclienticon.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>
     <InternalsVisibleTo Include="LauncherChecks" />
-    <AvaloniaResource Include="Assets\**" Exclude="Assets\fallback.png;Assets\diamond-sword.png;Assets\dusk-pines.png" />
+    <AvaloniaResource Include="Assets\**"
+                      Exclude="Assets\fallback.png;Assets\diamond-sword.png;Assets\dusk-pines.png;Assets\redactedclienticon.svg;$(ApplicationIcon)" />
     <EmbeddedResource Include="Assets\dusk-pines.png" LogicalName="dusk-pines.png" />
     <EmbeddedResource Include="Assets\diamond-sword.png" LogicalName="diamond-sword.png" />
     <EmbeddedResource Include="Assets\fallback.png" LogicalName="fallback.png" />

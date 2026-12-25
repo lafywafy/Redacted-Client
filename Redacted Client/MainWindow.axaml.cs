@@ -17,6 +17,8 @@ public partial class MainWindow : Window
     private readonly TranslateTransform _glowPosition = new();
     private readonly MinecraftAuth _auth = new();
     private readonly DispatcherTimer _refresh = new() { Interval = TimeSpan.FromSeconds(30) };
+    private readonly DispatcherTimer _animation = new() { Interval = TimeSpan.FromMilliseconds(33) };
+    internal bool Animating => _animation.IsEnabled;
     private CancellationTokenSource? _pending;
 
     public MainWindow() : this(null) { }
@@ -25,14 +27,21 @@ public partial class MainWindow : Window
         InitializeComponent();
         InitializeSettings(skinRoot);
         UpdateMaximizeButton();
+        _animation.Tick += (_, _) =>
+        {
+            ForestBackdrop.AdvanceParticles();
+            if (Avatar.IsEffectivelyVisible) Avatar.RefreshPreview();
+        };
         PropertyChanged += (_, change) =>
         {
             if (change.Property == WindowStateProperty) UpdateMaximizeButton();
+            if (change.Property == WindowStateProperty || change.Property == IsVisibleProperty)
+                UpdateAnimation();
         };
         if (skinRoot != null) Wardrobe.SkinRoot = skinRoot;
         LoadHomeSkin();
         InitializePlay(skinRoot);
-        InitializeServers(skinRoot);
+        ServersReady = InitializeServersAsync(skinRoot);
         if (skinRoot == null) InitializeNews();
         PointerGlow.RenderTransform = _glowPosition;
         _refresh.Tick += async (_, _) =>
@@ -42,12 +51,27 @@ public partial class MainWindow : Window
         };
         Closed += (_, _) =>
         {
+            _fontRequest++;
             _launch?.Cancel();
             _gameGpu.Dispose();
+            _animation.Stop();
             _refresh.Stop();
             _pending?.Cancel();
             _auth.SignOut();
         };
+    }
+
+    private void UpdateAnimation()
+    {
+        bool active = IsVisible && WindowState != WindowState.Minimized &&
+            !SettingsOverlay.IsVisible && !_settings.ReduceMotion;
+        if (active) _animation.Start();
+        else
+        {
+            _animation.Stop();
+            PointerGlow.IsVisible = false;
+        }
+        ForestBackdrop.SetAnimating(active);
     }
 
     private void UpdateMaximizeButton()
@@ -174,7 +198,7 @@ public partial class MainWindow : Window
 
     private void UpdateGlow(object? sender, PointerEventArgs e)
     {
-        if (sender is not Grid layout) return;
+        if (!Animating || sender is not Grid layout) return;
 
         var position = e.GetPosition(layout);
         _glowPosition.X = position.X - PointerGlow.Width / 2;

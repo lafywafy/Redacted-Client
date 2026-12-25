@@ -26,7 +26,8 @@ internal sealed record ReleaseNews(
 
     internal static async Task<ReleaseNews[]> FetchAsync(CancellationToken token)
     {
-        var json = await Client.GetStringAsync($"https://api.github.com/repos/{Repository}/releases?per_page=10", token);
+        var json = await Client.GetStringAsync($"https://api.github.com/repos/{Repository}/releases?per_page=10", token)
+            .ConfigureAwait(false);
         return Parse(json);
     }
 

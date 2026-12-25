@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
-using System.Linq;
 using System.Threading;
 
 namespace Redacted_Client;
@@ -43,10 +42,11 @@ internal static class JavaRuntime
         }
     }
 
-    internal static string? Find(int major, string managed, CancellationToken ct)
+    internal static string? Find(int major, string managed, CancellationToken ct, bool searchAllDrives = false)
     {
+        ct.ThrowIfCancellationRequested();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var file in Candidates(managed, ct))
+        foreach (var file in Candidates(managed, ct, searchAllDrives))
         {
             ct.ThrowIfCancellationRequested();
             if (seen.Add(file) && Compatible(file, major)) return file;
@@ -54,23 +54,33 @@ internal static class JavaRuntime
         return null;
     }
 
-    private static IEnumerable<string> Candidates(string managed, CancellationToken ct)
+    private static IEnumerable<string> Candidates(string managed, CancellationToken ct, bool searchAllDrives)
     {
         yield return Path.Combine(managed, "bin", "javaw.exe");
         var home = Environment.GetEnvironmentVariable("JAVA_HOME");
         if (home != null && Path.IsPathFullyQualified(home) && !home.StartsWith(@"\\"))
-            yield return Path.Combine(home, "bin", "javaw.exe");
+            foreach (var file in Executables(home)) yield return file;
+
         var programs = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
-        string[] roots = [Path.Combine(programs, "Java"), Path.Combine(programs, "Eclipse Adoptium"),
-            Path.Combine(programs, "Microsoft"), Path.Combine(Environment.GetFolderPath(
-                Environment.SpecialFolder.ApplicationData), ".minecraft", "runtime")];
-        foreach (var root in roots.Concat(DriveInfo.GetDrives().Where(d => d.DriveType == DriveType.Fixed && d.IsReady)
-                     .Select(d => d.RootDirectory.FullName)))
+        string[] vendors = ["Java", "Eclipse Adoptium", "Microsoft", "Amazon Corretto", "Zulu", "BellSoft", "OpenJDK"];
+        foreach (var vendor in vendors)
+        foreach (var directory in Subdirectories(Path.Combine(programs, vendor), ct))
+        foreach (var file in Executables(directory))
+            yield return file;
+
+        var runtime = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), ".minecraft", "runtime");
+        foreach (var component in Subdirectories(runtime, ct))
+        foreach (var file in Executables(Path.Combine(component, "windows-x64", Path.GetFileName(component))))
+            yield return file;
+
+        // A missing runtime should usually go straight to the managed installer.
+        if (!searchAllDrives) yield break;
+        foreach (var drive in DriveInfo.GetDrives())
         {
-            if (!Directory.Exists(root)) continue;
-            // Walking one directory at a time keeps cancellation responsive even on large drives.
+            ct.ThrowIfCancellationRequested();
+            if (drive.DriveType != DriveType.Fixed || !drive.IsReady) continue;
             var pending = new Stack<string>();
-            pending.Push(root);
+            pending.Push(drive.RootDirectory.FullName);
             while (pending.TryPop(out var dir))
             {
                 ct.ThrowIfCancellationRequested();
@@ -81,11 +91,30 @@ internal static class JavaRuntime
                 }
                 try
                 {
-                    foreach (var child in Directory.EnumerateDirectories(dir, "*", Shallow)) pending.Push(child);
+                    foreach (var child in Directory.EnumerateDirectories(dir, "*", Shallow))
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        pending.Push(child);
+                    }
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
             }
         }
     }
 
+    private static IEnumerable<string> Executables(string directory)
+    {
+        yield return Path.Combine(directory, "bin", "javaw.exe");
+        yield return Path.Combine(directory, "bin", "java.exe");
+        yield return Path.Combine(directory, "jre", "bin", "javaw.exe");
+        yield return Path.Combine(directory, "jre", "bin", "java.exe");
+    }
+
+    private static IEnumerable<string> Subdirectories(string directory, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        if (!Directory.Exists(directory)) return [];
+        try { return Directory.GetDirectories(directory, "*", Shallow); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return []; }
+    }
 }

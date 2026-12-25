@@ -56,6 +56,8 @@ public partial class MainWindow
         JavaTarget.SelectedIndex = _selected;
         GpuSetting.IsChecked = _settings.PreferDiscreteGpu;
         PauseNewsSetting.IsChecked = _settings.PauseNews;
+        ReduceMotionSetting.IsChecked = _settings.ReduceMotion;
+        SearchAllDrivesSetting.IsChecked = _settings.SearchAllDrives;
         SettingsError.Text = "";
         RamSlider.Value = _settings.RamMb / 1024d;
         UpdateRamLabel();
@@ -74,6 +76,7 @@ public partial class MainWindow
         AdvancedSettings.IsExpanded = sender == AdvancedShortcut;
         SettingsScroll.Offset = default;
         SettingsOverlay.IsVisible = true;
+        UpdateAnimation();
         ShowRuntime();
         Control target = sender == RamShortcut ? RamSlider :
             sender == GpuShortcut ? GpuSetting :
@@ -119,7 +122,8 @@ public partial class MainWindow
         var component = Path.Combine(GameRoot, "runtime", "windows-x64", release.Component);
         try
         {
-            var path = await Task.Run(() => JavaRuntime.Find(release.Java, component, search.Token), search.Token);
+            bool searchAllDrives = _settings.SearchAllDrives;
+            var path = await Task.Run(() => JavaRuntime.Find(release.Java, component, search.Token, searchAllDrives), search.Token);
             if (search.IsCancellationRequested) return;
             JavaLocation.Text = path ?? "Java will be installed on launch";
             ToolTip.SetTip(JavaLocation, JavaLocation.Text);
@@ -171,6 +175,8 @@ public partial class MainWindow
             JavaPaths = new(_javaDraft),
             PreferDiscreteGpu = GpuSetting.IsChecked == true,
             PauseNews = PauseNewsSetting.IsChecked == true,
+            ReduceMotion = ReduceMotionSetting.IsChecked == true,
+            SearchAllDrives = SearchAllDrivesSetting.IsChecked == true,
             AccentName = _accentDraft,
             RamMb = (int)Math.Round(RamSlider.Value * 1024),
             Jvm = JvmInput.Text?.Trim() ?? "",
@@ -199,6 +205,7 @@ public partial class MainWindow
         _detection?.Cancel();
         PreviewAccent(_settings.AccentName);
         SettingsOverlay.IsVisible = false;
+        UpdateAnimation();
         SettingsButton.Focus();
     }
 

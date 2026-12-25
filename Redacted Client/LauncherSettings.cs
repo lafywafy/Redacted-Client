@@ -22,6 +22,8 @@ internal sealed record LauncherSettings
     public bool ToTray { get; init; }
     public bool PreferDiscreteGpu { get; init; } = true;
     public bool PauseNews { get; init; }
+    public bool ReduceMotion { get; init; }
+    public bool SearchAllDrives { get; init; }
     public string AccentName { get; init; } = "Red";
 
     internal static int MaxGb => Math.Max(2, (int)(GC.GetGCMemoryInfo().TotalAvailableMemoryBytes >> 30) - 1);

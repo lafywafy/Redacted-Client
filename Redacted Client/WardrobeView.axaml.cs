@@ -5,7 +5,8 @@ using System.Linq;
 using System.Threading;
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Input;
+using Avalonia.Controls.Presenters;
+using Avalonia.Controls.Templates;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -17,6 +18,11 @@ public partial class WardrobeView : UserControl
 {
     private enum Slot { Waist, Shoes, Back, Cape, Head, Nametag, Skin }
     private sealed record Item(string Name, string Source, string Color, Uri? Url = null, string? File = null);
+    private Item[] _inventory = [];
+    private static readonly IBrush TileBorder = Brush.Parse("#37373F");
+    private static readonly IBrush TileBackground = Brush.Parse("#DE202024");
+    private static readonly IBrush IconBackground = Brush.Parse("#151519");
+    private static readonly IBrush LabelColor = Brush.Parse("#BABAC6");
     private static readonly string[] Icons =
     [
         "M0 5H20V15H0Z M7 7V13H13V7Z M9 9H11V11H9Z",
@@ -33,6 +39,7 @@ public partial class WardrobeView : UserControl
         new("Glacier mantle", "Starter", "#56C2ED"),
         new("Sunset mantle", "Starter", "#F5B845")
     ];
+    private static readonly Geometry[] Shapes = Array.ConvertAll(Icons, Geometry.Parse);
     private Item? _chosenSkin;
     private Slot _slot = Slot.Skin;
     private MinecraftSession? _session;
@@ -46,6 +53,7 @@ public partial class WardrobeView : UserControl
     public WardrobeView()
     {
         InitializeComponent();
+        Items.ItemTemplate = new FuncDataTemplate<Item>((_, _) => new Tile(this), supportsRecycling: true);
         foreach (var slot in Enum.GetValues<Slot>())
         {
             var button = new Button
@@ -66,7 +74,7 @@ public partial class WardrobeView : UserControl
 
     private static PathIcon Icon(Slot slot, string color) => new()
     {
-        Data = Geometry.Parse(Icons[(int)slot]), Width = 17, Height = 17, Foreground = Brush.Parse(color)
+        Data = Shapes[(int)slot], Width = 17, Height = 17, Foreground = Brush.Parse(color)
     };
 
     internal void Open(MinecraftSession? session, PlayerPreview avatar)
@@ -74,6 +82,7 @@ public partial class WardrobeView : UserControl
         ClosePreview();
         _avatar = avatar;
         _session = session;
+        Doll.BeginPreview(avatar);
         avatar.TextureLoaded += SyncAvatar;
         Reset();
         SelectSlot(Slot.Skin);
@@ -83,9 +92,15 @@ public partial class WardrobeView : UserControl
     {
         LeaveSkinMode();
         _capeRequest?.Cancel();
-        if (_avatar != null) _avatar.TextureLoaded -= SyncAvatar;
+        if (_avatar != null)
+        {
+            _avatar.TextureLoaded -= SyncAvatar;
+            Doll.ReleasePreview();
+        }
         _avatar = null;
         _session = null;
+        _chosenSkin = null;
+        _preview.Clear();
     }
 
     private void SyncAvatar()
@@ -124,7 +139,7 @@ public partial class WardrobeView : UserControl
         for (int i = 0; i < Categories.Children.Count; i++)
             ((Button)Categories.Children[i]).Background = i == (int)slot ? Accent.BrushFor("#A81B25") : Brush.Parse("#232328");
         SectionTitle.Text = slot == Slot.Skin ? "Skins" : slot.ToString();
-        SkinOptions.IsVisible = FindSkin.IsVisible = slot == Slot.Skin;
+        SkinOptions.IsVisible = slot == Slot.Skin;
         Filter.PlaceholderText = slot == Slot.Skin ? "Search skins by name" : $"Search {slot.ToString().ToLowerInvariant()} by name";
         Filter.Text = "";
         Doll.RefreshPreview(slot is Slot.Cape or Slot.Back);
@@ -135,11 +150,6 @@ public partial class WardrobeView : UserControl
     {
         if (_slot == Slot.Skin)
         {
-            if (_featured)
-            {
-                foreach (var result in _results.Keys) yield return result;
-                yield break;
-            }
             if (_session != null) yield return new(_session.Name, "Minecraft profile", "#E1E1EA");
             yield return new("Steve", "Launcher skin", "#3FC7B5");
             var folders = _session == null ? new[] { SkinFolder } : [SkinFolder, FolderFor(null)];
@@ -156,61 +166,115 @@ public partial class WardrobeView : UserControl
 
     private void OnFilterChanged(object? sender, TextChangedEventArgs e)
     {
-        if (_avatar != null && !_featured && !_removing) ListItems();
+        if (_avatar != null && !_removing) FilterItems();
+    }
+
+    private void ShowInventoryNotice()
+    {
+        Notice.Text = _slot != Slot.Skin ? "Select a cosmetic to preview it. Equip saves it on Home."
+            : _session == null ? "Equip saves this skin for your Home preview."
+            : "Equip updates your public Minecraft Java skin.";
+        if (_removing) Notice.Text = "Select imported skins to move to the Recycle Bin.";
+    }
+
+    private bool IsEquipped(Item item) => _slot == Slot.Skin ? (_avatar?.Equipped is { } saved
+        ? saved.Name == item.Name && item.Source != "Minecraft profile"
+        : item.Source == (_session == null ? "Launcher skin" : "Minecraft profile"))
+        : _equipped.GetValueOrDefault(_slot)?.Item == item;
+
+    private void UpdateSelection()
+    {
+        UpdateEquipButton();
+        foreach (var container in Items.GetRealizedContainers())
+            if (container is ContentPresenter { Child: Tile tile }) tile.UpdateSelection();
+    }
+
+    private bool IsSelected(Item item) => _removing ? item.File != null && _marked.Contains(item.File)
+        : _slot == Slot.Skin ? (_chosenSkin == null ? IsEquipped(item) : _chosenSkin == item)
+        : _preview.GetValueOrDefault(_slot)?.Item == item;
+
+    private void FilterItems()
+    {
+        ShowInventoryNotice();
+        string search = Filter.Text?.Trim() ?? "";
+        Items.ItemsSource = search.Length == 0 ? _inventory :
+            _inventory.Where(item => item.Name.Contains(search, StringComparison.OrdinalIgnoreCase)).ToArray();
+        Total.Text = Items.ItemCount == 1 ? "1 item" : $"{Items.ItemCount} items";
+        if (Items.ItemCount == 0) Notice.Text = _removing ? "No removable skins in this selection." : _slot == Slot.Skin
+            ? "No matching skins." : search.Length == 0 ? "You don’t own any cosmetics in this category yet." : "No matching cosmetics.";
+    }
+
+    private void ClearInventory()
+    {
+        _inventory = [];
+        Items.ItemsSource = null;
     }
 
     private void ListItems()
     {
         UpdateEquipButton();
-        Items.Children.Clear();
-        string search = Filter.Text?.Trim() ?? "";
-        Notice.Text = _slot != Slot.Skin ? "Select a cosmetic to preview it. Equip saves it on Home."
-            : _session == null ? "Equip saves this skin for your Home preview."
-            : "Equip updates your public Minecraft Java skin.";
-        if (_featured) Notice.Text = _session == null ? "MineSkin · Select a skin to preview it."
-            : "MineSkin · Equip updates your public Minecraft Java skin.";
-        if (_removing) Notice.Text = "Select imported skins to move to the Recycle Bin.";
         try
         {
-            foreach (var item in Inventory().Where(x => _featured || x.Name.Contains(search, StringComparison.OrdinalIgnoreCase)))
-            {
-                bool equipped = _slot == Slot.Skin ? (_avatar?.Equipped is { } saved
-                    ? saved.Name == item.Name && item.Source != "Minecraft profile" && !_featured
-                    : item.Source == (_session == null ? "Launcher skin" : "Minecraft profile"))
-                    : _equipped.GetValueOrDefault(_slot)?.Item == item;
-                if (_removing && (item.File == null || equipped)) continue;
-                bool selected = _slot == Slot.Skin ? (_chosenSkin == null ? equipped : _chosenSkin == item)
-                    : _preview.GetValueOrDefault(_slot)?.Item == item;
-                if (_removing) selected = _marked.Contains(item.File!);
-                var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto") };
-                row.Children.Add(new Border { Background = Brush.Parse("#151519"), Width = 42, Height = 42,
-                    Child = _featured ? new SkinFace(_results[item].Pixels) : Icon(_slot, item.Color) });
-                var labels = new StackPanel { Margin = new Thickness(12, 0), VerticalAlignment = VerticalAlignment.Center };
-                labels.Children.Add(new TextBlock { Text = item.Name, FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
-                labels.Children.Add(new TextBlock { Text = equipped ? $"{item.Source} · Equipped" : item.Source, Foreground = Brush.Parse("#BABAC6"), FontSize = 12 });
-                Grid.SetColumn(labels, 1);
-                row.Children.Add(labels);
-                if (selected)
-                {
-                    var check = new TextBlock { Text = "✓", FontSize = 18, VerticalAlignment = VerticalAlignment.Center };
-                    Grid.SetColumn(check, 2);
-                    row.Children.Add(check);
-                }
-                var button = new Button { Content = row, HorizontalAlignment = HorizontalAlignment.Stretch,
-                    HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(10),
-                    BorderThickness = new Thickness(1),
-                    BorderBrush = selected ? Accent.BrushFor("#EB404A") : Brush.Parse("#37373F"),
-                    Background = selected ? Accent.BrushFor("#421B22") : Brush.Parse("#DE202024") };
-                button.Click += (_, _) => { if (_removing) MarkSkin(item.File!); else TryOn(item); };
-                Items.Children.Add(button);
-            }
-            Total.Text = Items.Children.Count == 1 ? "1 item" : $"{Items.Children.Count} items";
-            if (Items.Children.Count == 0) Notice.Text = _removing ? "No removable skins in this selection." : _featured ? "No matching MineSkin results." : _slot == Slot.Skin
-                ? "No local matches. Try Featured." : search.Length == 0 ? "You don’t own any cosmetics in this category yet." : "No matching cosmetics.";
+            _inventory = Inventory().Where(item => !_removing || item.File != null && !IsEquipped(item)).ToArray();
+            FilterItems();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            ClearInventory();
             Notice.Text = "Couldn’t read your local skins folder.";
+        }
+    }
+
+    // Keep only visible rows and a short scroll buffer. Recycled buttons always act on
+    // their current item, even after filtering or switching to removal mode.
+    private sealed class Tile : Button
+    {
+        protected override Type StyleKeyOverride => typeof(Button);
+        private readonly WardrobeView _owner;
+        private readonly Border _icon = new() { Background = IconBackground, Width = 42, Height = 42 };
+        private readonly TextBlock _title = new() { FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
+        private readonly TextBlock _source = new() { Foreground = LabelColor, FontSize = 12 };
+        private readonly TextBlock _check = new() { Text = "✓", FontSize = 18, VerticalAlignment = VerticalAlignment.Center };
+        private (Slot Slot, string Color)? _symbol;
+
+        public Tile(WardrobeView owner)
+        {
+            _owner = owner;
+            HorizontalAlignment = HorizontalContentAlignment = HorizontalAlignment.Stretch;
+            Padding = new Thickness(10);
+            Margin = new Thickness(0, 0, 0, 8);
+            BorderThickness = new Thickness(1);
+            var labels = new StackPanel { Margin = new Thickness(12, 0), VerticalAlignment = VerticalAlignment.Center,
+                Children = { _title, _source } };
+            Grid.SetColumn(labels, 1);
+            Grid.SetColumn(_check, 2);
+            Content = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), Children = { _icon, labels, _check } };
+            DataContextChanged += (_, _) =>
+            {
+                if (DataContext is not Item item) return;
+                _title.Text = item.Name;
+                _source.Text = owner.IsEquipped(item) ? $"{item.Source} · Equipped" : item.Source;
+                if (_symbol != (owner._slot, item.Color))
+                {
+                    _symbol = (owner._slot, item.Color);
+                    _icon.Child = Icon(owner._slot, item.Color);
+                }
+                UpdateSelection();
+            };
+            Click += (_, _) =>
+            {
+                if (DataContext is not Item item) return;
+                if (!owner._removing) owner.TryOn(item);
+                else if (item.File != null) owner.MarkSkin(item.File);
+            };
+        }
+
+        public void UpdateSelection()
+        {
+            if (DataContext is not Item item) return;
+            _check.IsVisible = _owner.IsSelected(item);
+            BorderBrush = _check.IsVisible ? Accent.BrushFor("#EB404A") : TileBorder;
+            Background = _check.IsVisible ? Accent.BrushFor("#421B22") : TileBackground;
         }
     }
 
@@ -272,7 +336,7 @@ public partial class WardrobeView : UserControl
         finally { _uploading = false; UpdateEquipButton(); }
     }
 
-    private async void TryOn(Item item)
+    private async void TryOn(Item item, int[]? imported = null)
     {
         var slot = _slot;
         var model = Doll.Model;
@@ -281,8 +345,8 @@ public partial class WardrobeView : UserControl
         {
             try
             {
-                model.Skin = _featured ? _results[item].Pixels : item.File != null ? ReadSkin(item.File) :
-                    item.Source == "Minecraft profile" ? _avatar!.Model.Skin : SkinTexture.Fallback;
+                model.Skin = imported ?? (item.File != null ? ReadSkin(item.File).Pixels :
+                    item.Source == "Minecraft profile" ? _avatar!.Model.Skin : SkinTexture.Fallback);
                 SetArms(_avatar != null && model.Skin.AsSpan().SequenceEqual(_avatar.Model.Skin) ? _avatar.Model.Slim :
                     model.Skin.Length == 4096 && (model.Skin[20 * 64 + 54] >>> 24) == 0);
             }
@@ -321,7 +385,8 @@ public partial class WardrobeView : UserControl
             ApplyOutfit(_preview, model, TagName, _avatar?.ProfileCape);
         }
         Doll.RefreshPreview();
-        ListItems();
+        UpdateSelection();
+        ShowInventoryNotice();
         Filter.Focus();
     }
 
@@ -339,17 +404,12 @@ public partial class WardrobeView : UserControl
         return pixels;
     }
 
-    private void OnFilterKey(object? sender, KeyEventArgs e)
-    {
-        if (!_featured || e.Key != Key.Enter) return;
-        e.Handled = true;
-        RunSearch(sender, e);
-    }
-
-    private static int[] ReadSkin(string path)
+    private static (byte[] Png, int[] Pixels) ReadSkin(string path)
     {
         if (new FileInfo(path).Length > 1024 * 1024) throw new InvalidDataException();
-        return SkinTexture.Decode(File.ReadAllBytes(path)) ?? throw new InvalidDataException();
+        var png = File.ReadAllBytes(path);
+        if (png.Length > 1024 * 1024) throw new InvalidDataException();
+        return (png, SkinTexture.Decode(png) ?? throw new InvalidDataException());
     }
 
     private async void ImportSkin(object? sender, RoutedEventArgs e)
@@ -362,8 +422,8 @@ public partial class WardrobeView : UserControl
                 Title = "Import a Minecraft skin", FileTypeFilter = [new FilePickerFileType("Skin PNG") { Patterns = ["*.png"] }]
             });
             if (files.FirstOrDefault()?.TryGetLocalPath() is not { } source || _avatar == null) return;
-            ReadSkin(source);
-            SaveSkin(Path.GetFileNameWithoutExtension(source), File.ReadAllBytes(source));
+            var skin = ReadSkin(source);
+            SaveSkin(Path.GetFileNameWithoutExtension(source), skin.Png, skin.Pixels);
         }
         catch (InvalidDataException) { Notice.Text = "Choose a 64×64 or 64×32 Minecraft skin PNG under 1 MB."; }
         catch (Exception) { Notice.Text = "Couldn’t import the PNG. Check file access and try again."; }

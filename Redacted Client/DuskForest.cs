@@ -4,11 +4,10 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
-using Avalonia.Threading;
 
 namespace Redacted_Client;
 
-public sealed class DuskForest : Control
+public sealed class DuskForest : Panel
 {
     private readonly record struct Mote(double X, double Y, double Phase, double Speed, int Size);
 
@@ -48,7 +47,7 @@ public sealed class DuskForest : Control
         byte[] opacity = [13, 24, 60];
         for (int i = 0; i < opacity.Length; i++)
             _light[i].Color = Color.FromArgb(opacity[i], _moon.Color.R, _moon.Color.G, _moon.Color.B);
-        InvalidateVisual();
+        _landscape.InvalidateVisual();
 
         return new LinearGradientBrush
         {
@@ -67,7 +66,21 @@ public sealed class DuskForest : Control
     ];
     private readonly Mote[] _motes = new Mote[320];
     private readonly Stopwatch _clock = new();
-    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(40) };
+    private readonly Layer _landscape, _particles;
+
+    // Keep the large static image, sky and moon in their own retained drawing.
+    private sealed class Layer(Action<DrawingContext> draw) : Control
+    {
+        public override void Render(DrawingContext context) => draw(context);
+    }
+
+    internal void SetAnimating(bool active)
+    {
+        if (active) _clock.Start();
+        else _clock.Stop();
+    }
+
+    internal void AdvanceParticles() => _particles.InvalidateVisual();
 
     private static Bitmap LoadPines()
     {
@@ -83,16 +96,11 @@ public sealed class DuskForest : Control
             _motes[i] = new Mote(random.NextDouble(), random.NextDouble(), random.NextDouble() * Math.Tau,
                 3 + random.NextDouble() * 6, random.Next(2, 5));
 
-        _timer.Tick += (_, _) =>
-        {
-            if (IsEffectivelyVisible && TopLevel.GetTopLevel(this) is not Window { WindowState: WindowState.Minimized })
-                InvalidateVisual();
-        };
-        AttachedToVisualTree += (_, _) => { _clock.Start(); _timer.Start(); };
-        DetachedFromVisualTree += (_, _) => { _timer.Stop(); _clock.Stop(); };
+        Children.Add(_landscape = new Layer(DrawLandscape));
+        Children.Add(_particles = new Layer(DrawParticles));
     }
 
-    public override void Render(DrawingContext context)
+    private void DrawLandscape(DrawingContext context)
     {
         double width = Bounds.Width, height = Bounds.Height;
         if (width <= 0 || height <= 0) return;
@@ -112,7 +120,11 @@ public sealed class DuskForest : Control
         context.FillRectangle(_light[2], Square(58));
         context.FillRectangle(_moon, Square(46));
         context.DrawImage(Pines, area);
+    }
 
+    private void DrawParticles(DrawingContext context)
+    {
+        double width = Bounds.Width, height = Bounds.Height;
         double time = _clock.Elapsed.TotalSeconds;
         int count = Math.Clamp((int)(width * height / 3750), 16, _motes.Length);
         for (int i = 0; i < count; i++)

@@ -5,7 +5,7 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
         x:Class="Redacted_Client.MainWindow"
-        Icon="/Assets/redactedclienticon-v2.png"
+        Icon="/Assets/redactedclienticon.png"
         WindowDecorations="BorderOnly"
         RequestedThemeVariant="Dark"
         Title="Redacted Client">
@@ -272,7 +272,13 @@
                                             Margin="3,0,0,0" HorizontalContentAlignment="Center"/>
                                 </Grid>
                             </StackPanel>
-                            <StackPanel x:Name="ServerRows" Spacing="12"/>
+                            <ItemsControl x:Name="ServerRows" Margin="0,0,0,-12">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <VirtualizingStackPanel CacheLength="1"/>
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                            </ItemsControl>
                         </StackPanel>
                     </ScrollViewer>
                 </Grid>
@@ -360,7 +366,13 @@
                                            Text="Only use commands you trust. The command runs in the game folder before each launch. A nonzero exit code stops the launch."/>
                             </StackPanel>
                         </Expander>
-                        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="6">
+                        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="6">
+                            <Grid.Styles>
+                                <Style Selector="ToggleSwitch">
+                                    <Setter Property="MinWidth" Value="0"/>
+                                    <Setter Property="Width" Value="48"/>
+                                </Style>
+                            </Grid.Styles>
                             <TextBlock Text="Close to system tray" VerticalAlignment="Center"/>
                             <ToggleSwitch Grid.Column="1" x:Name="TraySetting" OnContent="" OffContent="" AutomationProperties.Name="Close to system tray"/>
                             <TextBlock Grid.Row="1" Text="Start with Windows" VerticalAlignment="Center"/>
@@ -372,6 +384,14 @@
                             <TextBlock Grid.Row="3" Text="Pause release checks" VerticalAlignment="Center"/>
                             <ToggleSwitch Grid.Row="3" Grid.Column="1" x:Name="PauseNewsSetting" OnContent="" OffContent=""
                                           AutomationProperties.Name="Pause release checks"/>
+                            <TextBlock Grid.Row="4" Text="Reduce motion" VerticalAlignment="Center"/>
+                            <ToggleSwitch Grid.Row="4" Grid.Column="1" x:Name="ReduceMotionSetting" OnContent="" OffContent=""
+                                          AutomationProperties.Name="Reduce motion"
+                                          ToolTip.Tip="Stop the idle avatar, forest particles and pointer glow. You can still rotate the wardrobe preview."/>
+                            <TextBlock Grid.Row="5" Text="Search all drives for Java" VerticalAlignment="Center"/>
+                            <ToggleSwitch Grid.Row="5" Grid.Column="1" x:Name="SearchAllDrivesSetting" OnContent="" OffContent=""
+                                          AutomationProperties.Name="Search all drives for Java"
+                                          ToolTip.Tip="If common locations have no match, search all fixed drives. This can take several minutes."/>
                         </Grid>
                     </StackPanel>
                 </ScrollViewer>

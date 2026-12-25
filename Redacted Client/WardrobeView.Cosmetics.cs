@@ -71,9 +71,8 @@ public partial class WardrobeView
             bool current = _avatar != null && Doll.Model.Slim == _avatar.Model.Slim &&
                 Doll.Model.Skin.AsSpan().SequenceEqual(_avatar.Model.Skin);
             EquipSkin.Content = _uploading ? "Equipping…" : current ? "Equipped" : _session == null ? "Equip" : "Equip on Minecraft";
-            EquipSkin.IsEnabled = !current && !_uploading && !_removing && (!_featured || _chosenSkin != null);
+            EquipSkin.IsEnabled = !current && !_uploading && !_removing;
             TrashButton.IsEnabled = !_uploading;
-            SaveOnline.IsEnabled = _chosenSkin != null && _results.ContainsKey(_chosenSkin);
             return;
         }
         var selection = _preview.GetValueOrDefault(_slot);

@@ -48,7 +48,7 @@ public partial class MainWindow
         launcher.FileProgressChanged += (_, args) =>
         {
             if (string.IsNullOrWhiteSpace(args.Name)) return;
-            lock (sync) file = Path.GetFileName(args.Name);
+            lock (sync) file = args.Name;
         };
         launcher.ByteProgressChanged += (_, args) =>
         {
@@ -57,13 +57,18 @@ public partial class MainWindow
         };
         // The installer can report thousands of events per second from parallel workers.
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
+        (string File, double? Percent) displayed = default;
         timer.Tick += (_, _) =>
         {
-            lock (sync) ShowProgress($"Installing {file}", percent);
+            (string File, double? Percent) current;
+            lock (sync) current = (file, percent);
+            if (current == displayed) return;
+            displayed = current;
+            ShowProgress($"Installing {Path.GetFileName(current.File)}", current.Percent);
         };
         ShowProgress($"Preparing Minecraft {release.Id}…");
         timer.Start();
-        try { await launcher.InstallAsync(release.Id, ct); }
+        try { await Task.Run(async () => await launcher.InstallAsync(release.Id, ct), ct); }
         finally { timer.Stop(); }
     }
 
@@ -169,9 +174,16 @@ public partial class MainWindow
         catch (Exception) { LaunchStatus.Text = "Could not open GitHub in your browser."; }
     }
 
-    private void UpdateNameTags()
+    private int _fontRequest;
+
+    private async void UpdateNameTags()
     {
-        PlayerName.GameFont = Wardrobe.TagName.GameFont = GameFont.Load(GameRoot, GameRelease.Choices[_selected].Id);
+        // Show the built-in glyphs immediately. Reading a game JAR can index thousands of entries.
+        int request = ++_fontRequest;
+        string version = GameRelease.Choices[_selected].Id;
+        var font = await Task.Run(() => GameFont.Load(GameRoot, version));
+        if (request == _fontRequest)
+            PlayerName.GameFont = Wardrobe.TagName.GameFont = font;
     }
 
     private void UseJava(object? sender, RoutedEventArgs e) => _javaChoice?.TrySetResult(true);
@@ -212,9 +224,9 @@ public partial class MainWindow
             string component = Path.Combine(runtime, "windows-x64", release.Component);
             string? java;
             bool automatic = !settings.JavaPaths.TryGetValue(release.Java, out var selected);
-            if (automatic) java = await Task.Run(() => JavaRuntime.Find(release.Java, component, ct), ct);
+            if (automatic) java = await Task.Run(() => JavaRuntime.Find(release.Java, component, ct, settings.SearchAllDrives), ct);
             else if (string.IsNullOrEmpty(selected)) java = null;
-            else if (ValidJava(selected, release.Java)) java = selected;
+            else if (await Task.Run(() => ValidJava(selected, release.Java), ct)) java = selected;
             else
             {
                 LaunchStatus.Text = $"Choose a valid Java {release.Java} runtime in Settings.";
@@ -237,7 +249,7 @@ public partial class MainWindow
             ct.ThrowIfCancellationRequested();
             // Let the installer verify and repair Mojang runtimes alongside the game.
             if (automatic && managed) java = null;
-            var launcher = GameInstallation.CreateLauncher(instance, runtime, java != null);
+            var launcher = await Task.Run(() => GameInstallation.CreateLauncher(instance, runtime, java != null), ct);
             await InstallGame(launcher, release, ct);
             ct.ThrowIfCancellationRequested();
             UpdateNameTags();
@@ -274,7 +286,8 @@ public partial class MainWindow
             settings.Apply(options);
             SetJoinTarget(options, release, server);
             if (java != null) options.JavaPath = java;
-            using var process = await launcher.BuildProcessAsync(release.Id, options, ct);
+            using var process = await Task.Run(async () => await launcher.BuildProcessAsync(release.Id, options, ct), ct);
+            await ServersReady.WaitAsync(ct);
             ct.ThrowIfCancellationRequested();
             if (_auth.Session?.Id != session.Id) return;
             SyncServers();

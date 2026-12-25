@@ -18,22 +18,21 @@
                 <TextBlock x:Name="SectionTitle" FontSize="20" FontWeight="SemiBold"/>
                 <TextBlock Grid.Column="1" x:Name="Total" VerticalAlignment="Center" Foreground="#B4B4BD"/>
             </Grid>
-            <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto">
-                <TextBox x:Name="Filter" PlaceholderText="Search by name" KeyDown="OnFilterKey"
-                         MinWidth="0" MaxLength="80" TextChanged="OnFilterChanged" AutomationProperties.Name="Search wardrobe"/>
-                <Button x:Name="FindSkin" Grid.Column="1" Margin="8,0,0,0" Background="{DynamicResource AccentButton}" Foreground="White"
-                        VerticalAlignment="Stretch" Content="Featured" Click="ToggleFeatured"/>
-                <Button Grid.Column="2" x:Name="OnlineSearch" IsVisible="False" Click="RunSearch"
-                        Content="Search" Margin="6,0,0,0"/>
-            </Grid>
+            <TextBox Grid.Row="1" x:Name="Filter" PlaceholderText="Search by name"
+                     MinWidth="0" MaxLength="80" TextChanged="OnFilterChanged" AutomationProperties.Name="Search wardrobe"/>
             <TextBlock x:Name="Notice" Grid.Row="2" Margin="0,10,0,4" TextWrapping="Wrap" Foreground="#C3C3CE" FontSize="13"/>
             <ScrollViewer x:Name="ItemScroll" Grid.Row="3" HorizontalScrollBarVisibility="Disabled">
-                <StackPanel x:Name="Items" Spacing="8" Margin="0,8,12,8"/>
+                <ItemsControl x:Name="Items" Margin="0,8,12,0">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <VirtualizingStackPanel CacheLength="0.5"/>
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                </ItemsControl>
             </ScrollViewer>
             <Grid Grid.Row="4" x:Name="SkinOptions" ColumnDefinitions="*,Auto">
                 <WrapPanel x:Name="SkinActions">
                     <Button x:Name="ImportButton" Content="Import PNG" Click="ImportSkin" Margin="0,4,10,0"/>
-                    <Button x:Name="SaveOnline" Content="Save skin" Click="SaveFeatured" IsVisible="False" Margin="0,4,10,0"/>
                     <CheckBox Content="Slim arms" x:Name="Slim" IsCheckedChanged="ChangeArms" Margin="0,4,0,0"/>
                 </WrapPanel>
                 <Button Grid.Column="1" x:Name="TrashButton" Background="Transparent" Click="StartRemoval"
